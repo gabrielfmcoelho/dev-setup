@@ -1,0 +1,8 @@
+# Example: your git identity. restore-files (git part) copies this to ~/.gitconfig.
+[user]
+	name = Your Name
+	email = you@example.com
+[init]
+	defaultBranch = main
+[pull]
+	rebase = true

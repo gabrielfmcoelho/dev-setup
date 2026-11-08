@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Restore a profile's snapshot on this machine (setup-dev.sh calls it; you can too).
+# The profile is DEV_SETUP_PROFILE or the one setup-dev.sh remembered (see lib/profile.sh).
+#   ./restore.sh files      shell, git, ssh config, scripts, Claude, VS Code settings, texmf, GNOME (no sudo)
+#   ./restore.sh packages   apt, snap, uv tools, npm globals, conda envs                        (sudo)
+#   ./restore.sh system     extra /etc/hosts lines (system/hosts-extra)                          (sudo)
+#   ./restore.sh repos      clone every repo of repos.tsv into PROJECTS_DIR (gh auth, VPN if needed)
+#   ./restore.sh all        all of the above, in that order
+# Existing files are never overwritten silently: a different file is kept as <name>.bak-restore.
+# DRY=1 ./restore.sh <step> prints the sudo/network commands instead of running them.
+# RESTORE_PARTS="shell git ..." limits files/packages to those parts (default: all of them):
+#   files:    shell git ssh scripts claude vscode gnome texmf datagrip
+#   packages: apt snap uv npm conda
+set -uo pipefail
+. "$(dirname "$0")/profile.sh"
+load_profile "$(profile_from_env)" || exit 1
+D="$PROFILE_DIR"
+run() { if [ "${DRY:-0}" = 1 ]; then printf '  [dry] %s\n' "$*"; else "$@"; fi; }
+want() { [ -z "${RESTORE_PARTS:-}" ] || [[ " $RESTORE_PARTS " == *" $1 "* ]]; }
+put() {  # put <src> <dst> [mode]: copy, keeping a backup of a different existing file
+    local s=$1 t=$2 m=${3:-}
+    mkdir -p "$(dirname "$t")"
+    if [ -e "$t" ] && ! cmp -s "$s" "$t"; then cp -p "$t" "$t.bak-restore"; fi
+    cp "$s" "$t"; [ -n "$m" ] && chmod "$m" "$t"
+    echo "  $t"
+}
+
+files() {
+    echo "== files"
+    if want shell; then for f in "${SHELL_FILES[@]}"; do [ -e "$D/home/$f" ] && put "$D/home/$f" "$HOME/$f"; done; fi
+    if want git; then
+        for f in "${GIT_FILES[@]}"; do [ -e "$D/home/$f" ] && put "$D/home/$f" "$HOME/$f"; done
+        [ -e "$D/home/allowed_signers" ] && put "$D/home/allowed_signers" "$HOME/.config/git/allowed_signers"
+    fi
+    if want ssh && [ -e "$D/ssh/config" ]; then mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"; put "$D/ssh/config" "$HOME/.ssh/config" 600; fi
+    if want scripts && [ -d "$D/local-bin" ]; then for f in "$D"/local-bin/*; do put "$f" "$HOME/.local/bin/$(basename "$f")" 755; done; fi
+    if want claude && [ -d "$D/claude" ]; then
+        for f in CLAUDE.md settings.json; do [ -e "$D/claude/$f" ] && put "$D/claude/$f" "$HOME/.claude/$f"; done
+        # RESTORE_SKILLS=0: skip the skills (../setup-dev.sh copies only the ones you pick)
+        if [ "${RESTORE_SKILLS:-1}" = 1 ] && [ -d "$D/claude/skills" ]; then
+            mkdir -p "$HOME/.claude/skills" && cp -r "$D/claude/skills/." "$HOME/.claude/skills/" && echo "  $HOME/.claude/skills/ ($(ls "$D/claude/skills" | wc -l) skills)"
+        fi
+    fi
+    if want vscode && [ -d "$D/vscode" ]; then
+        put "$D/vscode/settings.json" "$HOME/.config/Code/User/settings.json"
+        [ -d "$D/vscode/snippets" ] && mkdir -p "$HOME/.config/Code/User/snippets" && cp -r "$D/vscode/snippets/." "$HOME/.config/Code/User/snippets/"
+        echo "  VS Code extensions:"; command -v code >/dev/null \
+            && while read -r x; do run code --install-extension "$x" --force >/dev/null; done < "$D/vscode/extensions.txt" \
+            || echo "    (install VS Code first)"
+    fi
+    if want texmf && [ -d "$D/texmf" ]; then
+        mkdir -p "$HOME/texmf" && cp -r "$D/texmf/." "$HOME/texmf/" && echo "  $HOME/texmf/"
+        command -v mktexlsr >/dev/null && mktexlsr "$HOME/texmf" >/dev/null 2>&1
+    fi
+    if want datagrip; then
+        for p in "${DATAGRIP_PROJECTS[@]}"; do
+            [ -e "$D/datagrip/$p-dataSources.xml" ] && put "$D/datagrip/$p-dataSources.xml" "$HOME/DataGripProjects/$p/.idea/dataSources.xml"
+        done
+    fi
+    if want gnome && [ -d "$D/gnome" ]; then
+        if command -v dconf >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+            [ -s "$D/gnome/wm-keybindings.ini" ] && dconf load /org/gnome/desktop/wm/keybindings/ < "$D/gnome/wm-keybindings.ini"
+            [ -s "$D/gnome/media-keys.ini" ] && dconf load /org/gnome/settings-daemon/plugins/media-keys/ < "$D/gnome/media-keys.ini"
+            [ -s "$D/gnome/favorite-apps.txt" ] && dconf write /org/gnome/shell/favorite-apps "$(cat "$D/gnome/favorite-apps.txt")"
+            echo "  GNOME shortcuts and dock"
+        else echo "  GNOME: no desktop session, skipped"; fi
+    fi
+    return 0
+}
+
+packages() {
+    echo "== packages"
+    if want apt; then
+    run sudo apt-get update -qq
+    local missing=()
+    while read -r p; do
+        dpkg -s "$p" >/dev/null 2>&1 && continue
+        run sudo apt-get install -y -qq "$p" >/dev/null 2>&1 || missing+=("$p")
+    done < "$D/packages/apt-manual.txt"
+    [ ${#missing[@]} -gt 0 ] && echo "  apt: not installed (repo not configured yet?): ${missing[*]}"
+    fi
+    if want snap; then
+    while read -r s flag; do snap list "$s" >/dev/null 2>&1 || run sudo snap install "$s" $flag; done < "$D/packages/snap.txt"
+    fi
+    if want uv; then
+    while read -r t; do
+        uv tool list 2>/dev/null | grep -q "^$t " && continue
+        case "$t" in aider-chat) run uv tool install --python 3.12 "$t";; *) run uv tool install "$t";; esac  # aider: no wheels for 3.14
+    done < "$D/packages/uv-tools.txt"
+    fi
+    if want npm; then
+    while read -r m; do npm ls -g --depth=0 "$m" >/dev/null 2>&1 || run npm install -g "$m"; done < "$D/packages/npm-global.txt"
+    fi
+    if want conda; then
+    for e in "$D"/packages/conda/*.yml; do
+        n=$(basename "$e" .yml); [ -d "$HOME/miniconda3/envs/$n" ] && continue
+        run "$HOME/miniconda3/bin/conda" env create -q -f "$e" || echo "  conda: $n failed (check pins in $e)"
+    done
+    fi
+    return 0
+}
+
+system() {
+    echo "== system"
+    [ -s "$D/system/hosts-extra" ] || { echo "  no system/hosts-extra in the profile"; return 0; }
+    while read -r line; do
+        grep -qxF "$line" /etc/hosts || { if [ "${DRY:-0}" = 1 ]; then echo "  [dry] append to /etc/hosts: $line"; else echo "$line" | sudo tee -a /etc/hosts >/dev/null; fi; }
+    done < "$D/system/hosts-extra"
+}
+
+repos() {
+    echo "== repos (parents before nested; origin first, then the other remotes)"
+    while IFS=$'\t' read -r p n u; do
+        t="$PROJECTS_DIR/$p"
+        if [ "$n" = origin ]; then
+            [ -e "$t/.git" ] && continue
+            if [ -e "$t" ] && [ -n "$(ls -A "$t")" ]; then echo "  SKIP $p: folder exists and is not a repo"; continue; fi
+            run git clone -q "$u" "$t" || echo "  FAILED $p ($u)"
+        else
+            [ -e "$t/.git" ] && ! git -C "$t" remote get-url "$n" >/dev/null 2>&1 && run git -C "$t" remote add "$n" "$u" && run git -C "$t" fetch -q "$n"
+        fi
+    done < "$D/repos.tsv"
+}
+
+case "${1:-}" in
+    files|packages|system|repos) "$1";;
+    all) files; packages; system; repos;;
+    *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1;;
+esac

@@ -1,0 +1,302 @@
+#!/usr/bin/env bash
+# devtips — daily-use cheatsheet for the dev-setup toolset
+#
+#   devtips              interactive browser (TUI via fzf)
+#   devtips tip          random tip          (alias: random)
+#   devtips list         all tools           (alias: ls)
+#   devtips <tool>       tips for one tool
+#   devtips search <q>   grep across tips    (alias: find)
+#   devtips docs         open DEV-TOOLS.md   (alias: doc)
+#   devtips help         this message
+
+set -euo pipefail
+
+DOCS="$HOME/.local/share/dev-setup/DEV-TOOLS.md"
+SELF="$(readlink -f -- "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")"
+
+# ─── colors ───────────────────────────────────────────────────────────
+# auto-enable when stdout is a tty; force-enable via FORCE_COLOR=1
+# (fzf preview subprocesses don't have a tty, so the TUI sets FORCE_COLOR=1)
+if [[ -t 1 || "${FORCE_COLOR:-0}" == 1 ]]; then
+  C_RESET=$'\033[0m'
+  C_BOLD=$'\033[1m'
+  C_DIM=$'\033[2m'
+  C_CYAN=$'\033[38;5;75m'    # tool names, accents
+  C_YEL=$'\033[38;5;220m'    # inline `code`
+  C_GRN=$'\033[38;5;108m'    # args / placeholders
+  C_PINK=$'\033[38;5;213m'   # search query / pointer
+else
+  C_RESET=""; C_BOLD=""; C_DIM=""; C_CYAN=""; C_YEL=""; C_GRN=""; C_PINK=""
+fi
+
+# Render `inline code` as yellow, em-dashes as dim. Stream-safe.
+render() {
+  sed -E "s/\`([^\`]+)\`/${C_YEL}\1${C_RESET}/g; s/—/${C_DIM}—${C_RESET}/g"
+}
+
+# Strip ANSI escape sequences (used when ingesting from fzf).
+strip_ansi() {
+  sed -E 's/\x1b\[[0-9;]*m//g'
+}
+
+plural() { (( $1 == 1 )) && echo "" || echo "s"; }
+
+# ─── tip data ─────────────────────────────────────────────────────────
+# Format: TOOL|TIP_TEXT — one per line. (No literal `|` inside tip bodies.)
+read_tips() {
+cat <<'TIPS'
+docker|`docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'` — cleaner than default `docker ps -a`.
+docker|`docker system prune -af --volumes` — nuke unused images, containers, and volumes. Reclaim disk fast.
+docker|`docker run --rm -it -v "$PWD":/w -w /w alpine sh` — throwaway shell in the current directory.
+docker|`docker logs -f --tail=100 <name>` — follow last 100 lines instead of the full history.
+docker|`docker compose` (no hyphen) is v2. Old `docker-compose` is legacy v1; don't install it.
+lazygit|`lazygit` in any git repo. Press `?` to see all keybindings.
+lazygit|Stage individual hunks: select a file, `enter` to drill in, then `space` on hunks or lines.
+lazygit|Interactive rebase: in the commits panel, `e` on a commit to start; then `s/p/f/d` per commit.
+lazygit|`c` commit, `P` push, `p` pull, `b` switch branch, `R` reset, `M` merge. Mnemonic and fast.
+tmux|`tmux new -s work` — start named session. `Ctrl-b d` to detach, `tmux a -t work` to reattach.
+tmux|`Ctrl-b "` horizontal split, `Ctrl-b %` vertical split, `Ctrl-b arrow` to move between panes.
+tmux|`Ctrl-b z` zooms current pane fullscreen (toggle). Great for long-running output.
+tmux|Sessions survive SSH disconnects — that's the killer feature. Use it on every remote box.
+zoxide|`z proj` jumps to the most-frecent dir matching "proj". Learns over time as you cd around.
+zoxide|`zi` opens an interactive fzf picker over your dir history. `z -` jumps to the previous dir.
+nvm|`nvm use --lts` switches to LTS. `nvm alias default 'lts/*'` makes it sticky for new shells.
+nvm|`nvm exec 20 node script.js` — one-shot run on a specific version without switching.
+nvm|`nvm current` to check active version. `nvm ls` for installed, `nvm ls-remote --lts` for available LTS.
+conda|`conda create -n proj python=3.12 -y` then `conda activate proj`. Standard new env.
+conda|`auto_activate_base` is OFF in this setup, so opening a shell doesn't load base.
+conda|For most pure-Python work, prefer uv — conda shines for scientific stacks with C deps.
+uv|`uv venv` and then `source .venv/bin/activate` — create + activate a project venv instantly.
+uv|`uv pip install -r requirements.txt` — drop-in replacement, 10-100x faster than pip.
+uv|`uv tool install <pkg>` — installs CLI tools in isolated envs (pipx equivalent). E.g. aider-chat.
+uv|`uv run script.py` — runs in an ephemeral venv from inline `# /// script` deps. PEP 723 magic.
+uv|`uv python install 3.12` — uv manages Python versions too. No need for pyenv anymore.
+go|`go install <pkg>@latest` puts binaries in `~/go/bin` (already on PATH).
+go|`go mod tidy` after editing imports — syncs go.mod and go.sum to what your code actually uses.
+go|`go test ./... -run TestFoo` runs tests matching a regex across all packages.
+gh|`gh pr create --fill -w` — auto-uses commit message for PR body, opens browser after.
+gh|`gh repo clone owner/repo` — handles SSH vs HTTPS based on your auth automatically.
+gh|`gh pr checkout 123` — fetch and check out PR #123 locally without remote dance.
+gh|`gh run watch` — live-watch the latest CI run on the current branch.
+astro|`astro dev start` boots local Airflow (web at :8080). `astro dev kill` to stop and wipe.
+astro|`astro dev logs -f scheduler` — tail a specific component (scheduler, webserver, triggerer).
+astro|`astro run <dag_id>` — execute a DAG locally without scheduling overhead.
+astro|`astro dev bash` drops you into the scheduler container for poking at the env.
+fzf|`Ctrl-R` — fuzzy search shell history. `Ctrl-T` — fuzzy file picker. Both inserted into the cmdline.
+fzf|`vim $(fzf)` — pick a file with fzf and open it. Pipe anything to fzf for a picker.
+fzf|`Alt-C` — cd into a fuzzy-picked directory.
+ripgrep|`rg pattern` is faster than grep and respects .gitignore by default.
+ripgrep|`rg -t py 'def foo'` — restrict by filetype. `rg -A3 -B3 pattern` for 3 lines of context.
+ripgrep|`rg --files` is a fast file lister that respects .gitignore — pair with fzf.
+fd|`fd pattern` — like find with sane defaults (respects .gitignore, regex by default).
+fd|`fd -e py` — find all .py files. `fd -x cmd` — exec command per match.
+bat|`bat file.py` — syntax-highlighted cat with line numbers. `bat -p` for plain.
+bat|`bat --diff file.py` highlights uncommitted changes inline.
+eza|`eza -la --git --icons` — better ls with per-file git status.
+eza|`eza --tree --level=2` — built-in tree view, no separate `tree` needed.
+jq|`jq '.items[] | .name'` — pluck a field from each item in an array.
+jq|`curl -s api/endpoint | jq` — pretty-print and color any JSON pipe.
+jq|`jq -r '.field'` — raw output (no quotes around strings). Essential when piping to other tools.
+yq|`yq '.services.web.image' docker-compose.yml` — same syntax as jq, for YAML.
+yq|`yq -i '.version = "2.0"' file.yaml` — in-place edit. Round-trips formatting safely.
+claude|`claude` in any repo to start interactive. `claude -p "fix the failing tests"` for one-shot.
+claude|`/init` generates a CLAUDE.md for the current repo. `/agents` and `/skills` to see what's available.
+claude|`claude resume` to continue your most recent session. Conversations persist across runs.
+opencode|`opencode` opens a TUI. Configure providers in `~/.config/opencode/config.json`.
+opencode|opencode is provider-agnostic — point it at Anthropic, OpenAI, or local models from one UI.
+aider|`aider file1.py file2.py` — add files to context and chat. `/add` and `/drop` adjust live.
+aider|`aider --model sonnet --architect` — two-model mode: architect plans, editor writes diffs.
+aider|Aider auto-commits each change as a separate git commit. Easy to revert one suggestion.
+TIPS
+}
+
+# ─── CLI commands ─────────────────────────────────────────────────────
+
+cmd_list() {
+  local total_tips total_tools entry tool count i=0
+  total_tips=$(read_tips | wc -l)
+
+  local -a entries
+  mapfile -t entries < <(
+    read_tips | awk -F'|' '{c[$1]++} END {for (t in c) printf "%s\t%d\n", t, c[t]}' | sort
+  )
+  total_tools=${#entries[@]}
+
+  printf '\n  %stools%s   %s(%d · %d tips total)%s\n\n' \
+    "$C_BOLD" "$C_RESET" "$C_DIM" "$total_tools" "$total_tips" "$C_RESET"
+
+  for entry in "${entries[@]}"; do
+    tool="${entry%%$'\t'*}"
+    count="${entry##*$'\t'}"
+    printf '  %s%-10s%s %s%2d%s' \
+      "$C_CYAN" "$tool" "$C_RESET" "$C_DIM" "$count" "$C_RESET"
+    ((++i))
+    if (( i % 3 == 0 )); then echo; else printf '    '; fi
+  done
+  (( i % 3 != 0 )) && echo
+
+  printf '\n  %sbrowse: devtips  ·  detail: devtips <tool>  ·  search: devtips search <q>%s\n\n' \
+    "$C_DIM" "$C_RESET"
+}
+
+cmd_tool() {
+  local tool="${1:-}"
+  tool=$(printf '%s' "$tool" | strip_ansi)
+  local tips count i=0 line
+  tips=$(read_tips | awk -F'|' -v t="$tool" '$1==t {print $2}')
+  if [[ -z "$tips" ]]; then
+    printf '\n  %sno tips for "%s"%s — try: devtips list\n\n' \
+      "$C_DIM" "$tool" "$C_RESET" >&2
+    exit 1
+  fi
+  count=$(printf '%s\n' "$tips" | wc -l)
+  printf '\n  %s──%s %s%s%s %s── %d tip%s%s\n\n' \
+    "$C_CYAN" "$C_RESET" "$C_BOLD" "$tool" "$C_RESET" \
+    "$C_DIM" "$count" "$(plural "$count")" "$C_RESET"
+  while IFS= read -r line; do
+    ((++i))
+    printf '  %s%2d%s  %s\n' \
+      "$C_DIM" "$i" "$C_RESET" "$(printf '%s' "$line" | render)"
+  done <<< "$tips"
+  echo
+}
+
+cmd_search() {
+  local q="$1"
+  local results count tool tip rendered
+  results=$(read_tips | grep -i -- "$q" || true)
+  if [[ -z "$results" ]]; then
+    printf '\n  %sno tips matching "%s"%s\n\n' "$C_DIM" "$q" "$C_RESET" >&2
+    exit 1
+  fi
+  count=$(printf '%s\n' "$results" | wc -l)
+  printf '\n  %ssearch%s %s%s%s   %s(%d match%s)%s\n\n' \
+    "$C_BOLD" "$C_RESET" "$C_PINK" "$q" "$C_RESET" \
+    "$C_DIM" "$count" "$(plural "$count")" "$C_RESET"
+  while IFS='|' read -r tool tip; do
+    rendered=$(printf '%s' "$tip" | render | sed -E "s#($q)#${C_BOLD}${C_PINK}\1${C_RESET}#Ig" 2>/dev/null) \
+      || rendered=$(printf '%s' "$tip" | render)
+    printf '  %s%-10s%s %s·%s  %s\n' \
+      "$C_CYAN" "$tool" "$C_RESET" "$C_DIM" "$C_RESET" "$rendered"
+  done <<< "$results"
+  echo
+}
+
+cmd_random() {
+  local pick tool tip
+  pick=$(read_tips | shuf -n1)
+  tool="${pick%%|*}"
+  tip="${pick#*|}"
+
+  printf '\n  %s❯%s %s%s%s\n' "$C_CYAN" "$C_RESET" "$C_BOLD" "$tool" "$C_RESET"
+  printf '    %s\n' "$(printf '%s' "$tip" | render)"
+  printf '\n  %s── devtips  ·  devtips %s  ·  devtips docs ──%s\n\n' \
+    "$C_DIM" "$tool" "$C_RESET"
+}
+
+cmd_docs() {
+  if [[ ! -f "$DOCS" ]]; then
+    printf '\n  %sdocs not found at %s%s\n' "$C_DIM" "$DOCS" "$C_RESET" >&2
+    printf '  %s(did you run setup-dev.sh?)%s\n\n' "$C_DIM" "$C_RESET" >&2
+    exit 1
+  fi
+  if command -v bat >/dev/null 2>&1; then
+    bat --style=plain --paging=always --language=md "$DOCS"
+  else
+    "${PAGER:-less}" "$DOCS"
+  fi
+}
+
+# ─── TUI (fzf-based interactive browser) ──────────────────────────────
+
+cmd_tui() {
+  if ! command -v fzf >/dev/null 2>&1; then
+    printf '\n  %sfzf not found%s — falling back to random tip.\n' \
+      "$C_DIM" "$C_RESET" >&2
+    printf '  %s(install fzf to get the interactive browser)%s\n\n' \
+      "$C_DIM" "$C_RESET" >&2
+    cmd_random
+    return
+  fi
+
+  local selected
+  selected=$(
+    read_tips \
+      | awk -F'|' '{c[$1]++} END {
+          for (t in c)
+            printf "\033[38;5;75m%-12s\033[0m \033[2m%2d tips\033[0m\n", t, c[t]
+        }' \
+      | sort \
+      | fzf \
+          --ansi \
+          --reverse \
+          --no-multi \
+          --border=rounded \
+          --margin=1 \
+          --padding=0 \
+          --info=inline-right \
+          --header=$'  devtips · type to filter · ↑↓ to browse · enter to print · ctrl-/ toggle preview · f1 docs · esc to quit\n' \
+          --prompt='  ❯ ' \
+          --pointer='▸' \
+          --marker='✓' \
+          --preview="FORCE_COLOR=1 '$SELF' _preview {1}" \
+          --preview-window='right:60%:wrap:border-rounded' \
+          --bind='ctrl-/:toggle-preview' \
+          --bind="f1:execute(FORCE_COLOR=1 '$SELF' docs)" \
+          --bind="ctrl-r:execute(clear; FORCE_COLOR=1 '$SELF' tip; printf '\n  press any key to return to browser…'; read -n1)" \
+          --color='border:8,header:8,prompt:75,pointer:213,marker:108,hl:220,hl+:220,info:240,gutter:-1,bg+:-1,fg+:-1:regular'
+  ) || return 0
+
+  [[ -n "$selected" ]] || return 0
+  local tool
+  tool=$(printf '%s' "$selected" | strip_ansi | awk '{print $1}')
+  cmd_tool "$tool"
+}
+
+# Hidden subcommand: fzf preview callback.
+cmd_preview() {
+  local tool="${1:-}"
+  tool=$(printf '%s' "$tool" | strip_ansi)
+  cmd_tool "$tool" 2>/dev/null || true
+}
+
+# ─── usage ────────────────────────────────────────────────────────────
+
+usage() {
+  cat <<EOF
+
+  ${C_BOLD}devtips${C_RESET}  ${C_DIM}— daily-use cheatsheet for the dev-setup toolset${C_RESET}
+
+  ${C_BOLD}USAGE${C_RESET}
+    ${C_CYAN}devtips${C_RESET}                       interactive browser (TUI)
+    ${C_CYAN}devtips tip${C_RESET}                   random tip      ${C_DIM}(alias: random)${C_RESET}
+    ${C_CYAN}devtips list${C_RESET}                  all tools       ${C_DIM}(alias: ls)${C_RESET}
+    ${C_CYAN}devtips${C_RESET} ${C_GRN}<tool>${C_RESET}                tips for one tool (e.g. ${C_CYAN}devtips${C_RESET} ${C_GRN}lazygit${C_RESET})
+    ${C_CYAN}devtips search${C_RESET} ${C_GRN}<query>${C_RESET}        grep across tips ${C_DIM}(alias: find)${C_RESET}
+    ${C_CYAN}devtips docs${C_RESET}                  open DEV-TOOLS.md ${C_DIM}(alias: doc)${C_RESET}
+    ${C_CYAN}devtips help${C_RESET}                  this message
+
+  ${C_BOLD}TUI KEYS${C_RESET}
+    ${C_GRN}↑ ↓${C_RESET}            browse tools
+    ${C_GRN}type${C_RESET}           live-filter the list
+    ${C_GRN}enter${C_RESET}          print all tips for the selection and exit
+    ${C_GRN}ctrl-/${C_RESET}         toggle the preview pane
+    ${C_GRN}ctrl-r${C_RESET}         show a random tip without leaving the browser
+    ${C_GRN}f1${C_RESET}             open the full DEV-TOOLS.md reference
+    ${C_GRN}esc${C_RESET}            quit
+
+EOF
+}
+
+# ─── dispatch ─────────────────────────────────────────────────────────
+
+case "${1:-}" in
+  ""|tui|browse)         cmd_tui ;;
+  tip|random)            cmd_random ;;
+  list|ls)               cmd_list ;;
+  search|find)           shift; [[ $# -ge 1 ]] || { usage; exit 1; }; cmd_search "$*" ;;
+  docs|doc)              cmd_docs ;;
+  _preview)              shift; cmd_preview "${1:-}" ;;
+  -h|--help|help)        usage ;;
+  *)                     cmd_tool "$1" ;;
+esac

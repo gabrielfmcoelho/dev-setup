@@ -1,0 +1,5 @@
+#!/bin/sh
+# Blocks a commit whose added lines look like secrets (keys, tokens, CPFs). The scan prints file:line
+# and the kind of match, never the value. A false positive: move the value out of the file, or
+# narrow the pattern in scripts/secretscan.py.
+exec python3 -I "$(git rev-parse --show-toplevel)/scripts/secretscan.py" . staged

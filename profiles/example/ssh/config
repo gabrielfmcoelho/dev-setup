@@ -1,0 +1,3 @@
+# Example ~/.ssh/config: host aliases only. Keys belong in the vault, never in git.
+Host github.com
+    IdentityFile ~/.ssh/id_ed25519
