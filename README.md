@@ -1,7 +1,5 @@
 # dev-setup
 
-[![ci](https://github.com/gabrielfmcoelho/dev-setup/actions/workflows/ci.yml/badge.svg)](https://github.com/gabrielfmcoelho/dev-setup/actions/workflows/ci.yml)
-
 Set up an Ubuntu machine for development by ticking boxes: languages, containers, editors, AI coding tools, VPNs.
 If you keep a **profile** (your dotfiles, package lists, repos, Claude Code skills and an encrypted vault of
 secrets), it also restores your whole setup on a new machine in one run.
