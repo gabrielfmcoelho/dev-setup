@@ -16,6 +16,30 @@ The apt packages every other step relies on: curl, CA certificates, gnupg, build
 - **Undo:** Usually kept. sudo apt remove `<package>` for any you don't want.
 - **Sudo:** yes · **Kind:** tool
 
+### `swap`: Swap file /swap.img sized to the profile's SWAP_SIZE
+
+Makes /swap.img exactly SWAP_SIZE (from your profile): creates it if missing, resizes it safely without renaming an active swapfile, recovers leftover /swap.img.new files, keeps it in /etc/fstab (with pri=10 when zram is configured), and sets SWAPPINESS for good when the profile has one. Shown only when the profile sets SWAP_SIZE.
+
+- **Where:** /swap.img, /etc/fstab, /etc/sysctl.d/99-swappiness.conf.
+- **Undo:** Set SWAP_SIZE to the old size and run it again; delete /etc/sysctl.d/99-swappiness.conf for the default swappiness.
+- **Sudo:** yes · **Kind:** tool
+
+### `zram`: Compressed RAM swap (systemd-zram-generator, zstd) + VM tuning
+
+Installs systemd-zram-generator to create a compressed zstd swap device in RAM (priority 100, ahead of disk swap) and tunes vm.swappiness/watermark/page-cluster so cold pages compress early instead of freezing the desktop.
+
+- **Where:** /etc/systemd/zram-generator.conf, /etc/sysctl.d/99-zram-vm.conf, /etc/fstab (/swap.img priority).
+- **Undo:** sudo systemctl stop /dev/zram0; sudo rm /etc/systemd/zram-generator.conf /etc/sysctl.d/99-zram-vm.conf; sudo apt remove systemd-zram-generator.
+- **Sudo:** yes · **Kind:** tool
+
+### `earlyoom`: Userspace OOM killer that terminates runaway apps before desktop freezes
+
+Installs and enables earlyoom so runaway memory usage kills one process quickly before the desktop freezes under RAM exhaustion.
+
+- **Where:** apt package earlyoom and earlyoom.service.
+- **Undo:** sudo systemctl disable --now earlyoom; sudo apt remove earlyoom.
+- **Sudo:** yes · **Kind:** tool
+
 ## CLI tools
 
 ### `ripgrep`: ripgrep (rg): fast grep that respects .gitignore

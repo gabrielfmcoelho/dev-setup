@@ -11,6 +11,9 @@ deb_ver() { dpkg-query -W -f='${Version}' "$1" 2>/dev/null | sed 's/-.*//'; }
 installed_version() {
   case $1 in
     base)         pkgs_ok build-essential git curl && echo "apt" ;;
+    swap)         swapon --show=NAME,SIZE --noheadings 2>/dev/null | awk '$1=="/swap.img" {print $2}' ;;
+    zram)         deb_ver systemd-zram-generator ;;
+    earlyoom)     deb_ver earlyoom ;;
     gh)           ver gh --version ;;
     ripgrep)      ver rg --version ;;
     fd)           ver fdfind --version ;;
@@ -52,7 +55,7 @@ pin_var() {
     go) echo GO_VERSION ;; node) echo NODE_VERSION ;; uv) echo UV_VERSION ;; conda) echo MINICONDA_VERSION ;;
     glab) echo GLAB_VERSION ;; astro) echo ASTRO_VERSION ;; dbx) echo DBX_VERSION ;; opencode) echo OPENCODE_VERSION ;;
     aider) echo AIDER_VERSION ;; openwiki) echo OPENWIKI_VERSION ;; claude) echo CLAUDE_VERSION ;;
-    yq) echo YQ_VERSION ;; lazygit) echo LAZYGIT_VERSION ;;
+    yq) echo YQ_VERSION ;; lazygit) echo LAZYGIT_VERSION ;; swap) echo SWAP_SIZE ;;
   esac
 }
 pin_of() { local v out=""; for v in $(pin_var "$1"); do out+="${out:+, }${!v}"; done; echo "${out:--}"; }

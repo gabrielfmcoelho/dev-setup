@@ -27,6 +27,12 @@ profile_defaults() {
 
   GITLAB_HOST=""                         # self-hosted GitLab for glab auth login
 
+  SWAP_SIZE=""                           # e.g. 16G: size /swap.img (empty = leave swap alone)
+  SWAPPINESS=""                          # 0-200, e.g. 10 (empty = keep the system's)
+  ZRAM_SIZE="ram"                        # systemd-zram-generator zram-size (e.g. ram, min(ram, 8192))
+  ZRAM_ALGO="zstd"                       # compression algorithm for zram0
+  ZRAM_SWAPPINESS="180"                  # 0-200: high swappiness lets Linux compress cold pages in zram early
+
   # NotchNux GNOME extension
   NOTCHNUX_REPO=https://github.com/Adityasah2004/NotchNux.git
   NOTCHNUX_UPSTREAM=""                   # set when NOTCHNUX_REPO is your fork

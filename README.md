@@ -204,7 +204,9 @@ Claude Code updates itself.
 | `lib/versions.sh` | Reads installed versions (`--versions`, the install record) |
 | `scripts/bump-versions.sh` | Moves every pin to the newest release |
 | `.github/workflows/ci.yml` | The checks and container installs above |
-| `scripts/resize-swap.sh` | `sudo ./resize-swap.sh 32G`: resize `/swap.img` after checking RAM and disk |
+| `scripts/resize-swap.sh` | `sudo ./resize-swap.sh 16G [swappiness] [priority]`: safely create/resize `/swap.img` and recover leftover `/swap.img.new` |
+| `scripts/remove-nvidia.sh` | `sudo ./remove-nvidia.sh [--dry-run] [-y]`: purge unused NVIDIA driver packages on AMD/Intel-only machines |
+| `scripts/configure-brave-memory-saver.sh` | `sudo ./configure-brave-memory-saver.sh [--mode moderate\|balanced\|maximum] [--recommended] [--uninstall]`: enable Brave Memory Saver policy |
 | `devtips` | Cheat-sheet CLI, installed to `~/.local/bin` |
 | `profiles/example/` | A commented starter profile |
 | `.githooks/pre-commit` | Runs the secret scan on staged changes |

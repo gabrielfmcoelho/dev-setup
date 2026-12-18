@@ -94,6 +94,9 @@ CATEGORIES=(
 # id | needs sudo | tool or config | category | description. Order here is the run order.
 COMPONENTS=(
   "base|1|tool|core|Base apt packages (curl, build-essential, git, gnupg, jq, unzip, rsync...)"
+  "swap|1|tool|core|Swap file /swap.img sized to the profile's SWAP_SIZE"
+  "zram|1|tool|core|Compressed RAM swap (systemd-zram-generator, zstd) + VM tuning"
+  "earlyoom|1|tool|core|Userspace OOM killer that terminates runaway apps before desktop freezes"
   "gh|1|tool|git|GitHub CLI (gh) + gh auth login (required)"
   "ripgrep|1|tool|cli|ripgrep (rg): fast grep that respects .gitignore"
   "fd|1|tool|cli|fd: a friendlier find"
@@ -138,6 +141,10 @@ COMPONENTS=(
 )
 
 # installed_<id>: true when the component is already in place
+# swap: /swap.img active and its file exactly SWAP_SIZE (swapon reports one page less than the file)
+installed_swap()         { [[ -n "$SWAP_SIZE" ]] && grep -q '^/swap.img ' /proc/swaps && [[ "$(stat -c %s /swap.img 2>/dev/null)" == "$(numfmt --from=iec "$SWAP_SIZE" 2>/dev/null)" ]]; }
+installed_zram()         { pkgs_ok systemd-zram-generator && [[ -f /etc/systemd/zram-generator.conf ]]; }
+installed_earlyoom()     { pkgs_ok earlyoom; }
 installed_base()         { pkgs_ok curl ca-certificates gnupg build-essential git unzip xz-utils rsync jq; }
 # CLI tools from Ubuntu's apt: id → package
 declare -A APT_PKG=([ripgrep]=ripgrep [fd]=fd-find [fzf]=fzf [bat]=bat [tmux]=tmux [zoxide]=zoxide [tree]=tree [htop]=htop)
@@ -200,7 +207,7 @@ is_installed() {
 }
 warm_installed() { local id; for id in "${IDS[@]}"; do is_installed "$id" || true; done; }
 # removable: every tool except the two everything else needs (each has an un_<id> function)
-removable() { ! is_config "$1" && [[ $1 != base && $1 != gh ]]; }
+removable() { ! is_config "$1" && [[ $1 != base && $1 != gh && $1 != swap ]]; }
 cat_ids()    { local c; for c in "${CATEGORIES[@]}"; do echo "${c%%|*}"; done; }
 cat_label()  { local c; for c in "${CATEGORIES[@]}"; do [[ "${c%%|*}" == "$1" ]] && { echo "${c#*|}"; return; }; done; }
 cat_items()  { local id; for id in "${IDS[@]}"; do [[ ${C_CAT[$id]} == "$1" ]] && echo "$id"; done; return 0; }
@@ -284,6 +291,7 @@ CLAUDE_DIR="$PROFILE_DIR/claude"
 
 # available <id>: config steps need the matching profile data
 available() {
+  [[ $1 == swap ]] && { [[ -n "$SWAP_SIZE" ]]; return; }   # only when the profile asks for a size
   [[ -n "$PROFILE_DIR" ]] || { ! is_config "$1" || [[ $1 == *-login ]]; return; }
   case $1 in
     restore-packages) [[ -d "$PROFILE_DIR/packages" ]] ;;
@@ -1039,6 +1047,54 @@ do_notchnux() {
   echo "    sudo sh ~/.local/share/gnome-shell/extensions/$NOTCHNUX_UUID/src/tools/vpn-setup.sh"
 }
 
+do_swap() {
+  local pri=""
+  [[ -f /etc/systemd/zram-generator.conf ]] && pri=10
+  log "Swap: /swap.img → $SWAP_SIZE${SWAPPINESS:+, swappiness $SWAPPINESS}${pri:+, priority $pri}"
+  sudo "$SCRIPT_DIR/scripts/resize-swap.sh" "$SWAP_SIZE" "${SWAPPINESS:-}" "$pri"
+}
+
+do_zram() {
+  if installed_zram && [[ -f /etc/sysctl.d/99-zram-vm.conf ]]; then skip zram; return; fi
+  log "Installing zram ($ZRAM_SIZE, $ZRAM_ALGO, swappiness $ZRAM_SWAPPINESS)"
+  apt_update
+  sudo apt-get install -y -qq systemd-zram-generator
+  sudo tee /etc/systemd/zram-generator.conf >/dev/null <<EOF
+[zram0]
+zram-size = ${ZRAM_SIZE}
+compression-algorithm = ${ZRAM_ALGO}
+swap-priority = 100
+EOF
+  sudo tee /etc/sysctl.d/99-zram-vm.conf >/dev/null <<EOF
+vm.swappiness = ${ZRAM_SWAPPINESS}
+vm.watermark_boost_factor = 0
+vm.watermark_scale_factor = 125
+vm.page-cluster = 0
+EOF
+  if [[ -f /etc/fstab ]] && awk '$1 == "/swap.img" && $4 == "sw" {found=1} END {exit !found}' /etc/fstab; then
+    awk '$1 == "/swap.img" && $4 == "sw" {$4 = "sw,pri=10"} {print}' /etc/fstab \
+      | sudo tee /etc/fstab.tmp >/dev/null
+    sudo chmod 644 /etc/fstab.tmp
+    sudo mv /etc/fstab.tmp /etc/fstab
+    log "updated /swap.img in /etc/fstab to sw,pri=10 so zram (100) takes priority"
+  fi
+  sudo sysctl -q -p /etc/sysctl.d/99-zram-vm.conf || true
+  if [[ -d /run/systemd/system ]]; then
+    sudo systemctl daemon-reload
+    sudo systemctl start /dev/zram0
+  fi
+}
+
+do_earlyoom() {
+  if installed_earlyoom; then skip earlyoom; return; fi
+  log "Installing earlyoom"
+  apt_update
+  sudo apt-get install -y -qq earlyoom
+  if [[ -d /run/systemd/system ]]; then
+    sudo systemctl enable --now earlyoom
+  fi
+}
+
 # apt_tool <id>: install the Ubuntu package behind a CLI tool
 apt_tool() {
   if pkgs_ok "${APT_PKG[$1]}"; then skip "$1"; return; fi
@@ -1284,6 +1340,22 @@ do_openwiki() {
 apt_remove() { log "Removing $*"; sudo apt-get remove -y -qq "$@"; }
 rm_list()    { sudo rm -f "/etc/apt/sources.list.d/$1.list" "/etc/apt/keyrings/$2"; }
 
+un_zram() {
+  if [[ -d /run/systemd/system ]]; then
+    sudo systemctl stop /dev/zram0 2>/dev/null || true
+  fi
+  sudo rm -f /etc/systemd/zram-generator.conf /etc/sysctl.d/99-zram-vm.conf
+  apt_remove systemd-zram-generator
+  if [[ -d /run/systemd/system ]]; then
+    sudo systemctl daemon-reload
+  fi
+}
+un_earlyoom() {
+  if [[ -d /run/systemd/system ]]; then
+    sudo systemctl disable --now earlyoom 2>/dev/null || true
+  fi
+  apt_remove earlyoom
+}
 un_ripgrep() { apt_remove ripgrep; }
 un_fzf()     { apt_remove fzf; }
 un_tmux()    { apt_remove tmux; }
