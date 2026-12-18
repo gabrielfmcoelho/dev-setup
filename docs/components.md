@@ -296,6 +296,22 @@ OpenWiki (OPENWIKI_VERSION, npm) and its Claude Code integration (MCP server and
 - **Undo:** npm uninstall -g openwiki (see openwiki --help to remove the integration).
 - **Sudo:** no · **Kind:** tool
 
+### `agy`: Antigravity CLI (agy) — TUI and headless -p runner
+
+Antigravity CLI (agy, official installer) for interactive TUI and headless (-p) automation using unified Google Antigravity auth.
+
+- **Where:** ~/.local/bin/agy; settings in ~/.gemini/antigravity-cli/settings.json.
+- **Undo:** rm -f ~/.local/bin/agy.
+- **Sudo:** no · **Kind:** tool
+
+### `qmd`: QMD local Markdown hybrid search + MCP daemon (pulls in node)
+
+QMD (QMD_VERSION, npm @tobilu/qmd) local-first hybrid Markdown search engine (BM25 + local GGUF embeddings + Qwen3 reranking + MCP HTTP daemon).
+
+- **Where:** Global npm package in the nvm Node; SQLite index and GGUF models in ~/.cache/qmd/.
+- **Undo:** npm uninstall -g @tobilu/qmd (index stays in ~/.cache/qmd/).
+- **Sudo:** no · **Kind:** tool
+
 ## Restore dotfiles
 
 ### `restore-files`: Profile dotfiles: shell, git, ssh, scripts, Claude, VS Code, GNOME... (you pick)

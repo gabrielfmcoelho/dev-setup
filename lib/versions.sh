@@ -45,6 +45,9 @@ installed_version() {
     aider)        ver aider --version ;;
     openwiki)     local b; b="$(compgen -G "$HOME/.nvm/versions/node/*/bin/openwiki" | head -n1)"
                   [[ -n "$b" ]] && ver "$b" --version ;;
+    qmd)          local q; q="$(compgen -G "$HOME/.nvm/versions/node/*/bin/qmd" | head -n1)"
+                  [[ -n "$q" ]] && ver "$q" --version ;;
+    agy)          ver "$HOME/.local/bin/agy" --version || ver agy --version ;;
   esac
   return 0
 }
@@ -54,7 +57,7 @@ pin_var() {
   case $1 in
     go) echo GO_VERSION ;; node) echo NODE_VERSION ;; uv) echo UV_VERSION ;; conda) echo MINICONDA_VERSION ;;
     glab) echo GLAB_VERSION ;; astro) echo ASTRO_VERSION ;; dbx) echo DBX_VERSION ;; opencode) echo OPENCODE_VERSION ;;
-    aider) echo AIDER_VERSION ;; openwiki) echo OPENWIKI_VERSION ;; claude) echo CLAUDE_VERSION ;;
+    aider) echo AIDER_VERSION ;; openwiki) echo OPENWIKI_VERSION ;; qmd) echo QMD_VERSION ;; agy) echo AGY_VERSION ;; claude) echo CLAUDE_VERSION ;;
     yq) echo YQ_VERSION ;; lazygit) echo LAZYGIT_VERSION ;; swap) echo SWAP_SIZE ;;
   esac
 }

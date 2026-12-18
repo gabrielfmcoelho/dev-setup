@@ -127,6 +127,8 @@ COMPONENTS=(
   "opencode|0|tool|ai|opencode"
   "aider|0|tool|ai|Aider (via uv tool, pulls in uv)"
   "openwiki|0|tool|ai|OpenWiki (npm) + its Claude Code integration (pulls in node)"
+  "agy|0|tool|ai|Antigravity CLI (agy) — TUI and headless -p runner"
+  "qmd|0|tool|ai|QMD local Markdown hybrid search + MCP daemon (pulls in node)"
   "restore-files|0|config|restore|Profile dotfiles: shell, git, ssh, scripts, Claude, VS Code, GNOME... (you pick)"
   "restore-packages|1|config|restore|Profile package lists: apt, snap, uv, npm, conda (you pick)"
   "restore-system|1|config|restore|Profile /etc/hosts lines (system/hosts-extra)"
@@ -179,6 +181,8 @@ installed_claude()       { has claude; }
 installed_opencode()     { has opencode || [[ -x "$HOME/.opencode/bin/opencode" ]]; }
 installed_aider()        { has aider; }
 installed_openwiki()     { has openwiki || compgen -G "$HOME/.nvm/versions/node/*/bin/openwiki" >/dev/null; }
+installed_agy()          { has agy || [[ -x "$HOME/.local/bin/agy" ]]; }
+installed_qmd()          { has qmd || compgen -G "$HOME/.nvm/versions/node/*/bin/qmd" >/dev/null; }
 
 # Lookups read maps filled once by index_components (no subprocess per lookup: the menus call
 # these hundreds of times). IDS follows COMPONENTS; the maps cover every component.
@@ -769,6 +773,7 @@ picked() { printf '%s\n' "${SELECTED[@]}" | grep -qx -- "$1"; }
 needs()  { picked "$1" && ! picked "$2" && ! "installed_$2" && SELECTED+=("$2") || true; }
 needs aider uv
 needs openwiki node
+needs qmd node
 # rclone only when the vault files aren't already in VAULT_DIR (downloaded by hand)
 if [[ -n "$VAULT_REMOTE" ]] && ! compgen -G "$VAULT_DIR/*.gpg" >/dev/null; then
   needs vault-secrets rclone; needs vault-envs rclone
@@ -1333,6 +1338,27 @@ do_openwiki() {
   else warn "Claude Code missing: later run  openwiki integrations install claude"; fi
 }
 
+# Antigravity CLI (agy) — official user-local installer
+do_agy() {
+  if installed_agy; then skip "agy"; return; fi
+  log "Installing Antigravity CLI (agy)"
+  curl -fsSL https://antigravity.google/cli/install.sh | bash
+  warn "Run 'agy login' to authenticate Antigravity CLI"
+}
+
+# QMD (@tobilu/qmd) — local hybrid Markdown search + MCP server (with Node 26 allow-scripts)
+do_qmd() {
+  load_nvm
+  local pkg=@tobilu/qmd; [[ "$QMD_VERSION" == latest ]] || pkg="@tobilu/qmd@$QMD_VERSION"
+  if installed_qmd; then skip "qmd"; return; fi
+  log "Installing QMD $QMD_VERSION"
+  if npm install --help 2>/dev/null | grep -q "allow-scripts"; then
+    npm install -g --allow-scripts=node-llama-cpp,tree-sitter-go,tree-sitter-python,tree-sitter-rust,tree-sitter-typescript,tree-sitter-javascript "$pkg"
+  else
+    npm install -g "$pkg"
+  fi
+}
+
 # ──────────────────────────── uninstallers ─────────────────────────────
 # un_<id> removes what do_<id> installed (the "Undo" in lib/explain.sh). A component with no un_
 # function can't be removed from the menus (base and gh: everything else needs them).
@@ -1398,6 +1424,8 @@ un_claude()  { log "Removing Claude Code"; rm -f "$HOME/.local/bin/claude"; rm -
 un_opencode() { log "Removing opencode"; rm -rf "$HOME/.opencode"; }
 un_aider()   { log "Removing Aider"; "$HOME/.local/bin/uv" tool uninstall aider-chat 2>/dev/null || uv tool uninstall aider-chat; }
 un_openwiki() { log "Removing OpenWiki"; load_nvm; npm uninstall -g openwiki; }
+un_agy()      { log "Removing Antigravity CLI"; rm -f "$HOME/.local/bin/agy"; }
+un_qmd()      { log "Removing QMD"; load_nvm; npm uninstall -g @tobilu/qmd; }
 
 # ─────────────────────────── config steps ──────────────────────────────
 # skills come from the claude-skills step, so you can pick them

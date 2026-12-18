@@ -38,6 +38,8 @@ EXPLAIN=(
   "opencode|opencode (OPENCODE_VERSION), a multi-provider coding TUI, with its official installer (without touching your shell rc).|~/.opencode/bin/opencode.|rm -rf ~/.opencode."
   "aider|Aider (AIDER_VERSION) pair-programming CLI as a uv tool, pinned to Python 3.12 (its numpy/pandas wheels don't exist for newer Pythons yet).|Isolated venv in ~/.local/share/uv/tools/aider-chat; ~/.local/bin/aider.|uv tool uninstall aider-chat."
   "openwiki|OpenWiki (OPENWIKI_VERSION, npm) and its Claude Code integration (MCP server and skill), so Claude can build a linked wiki of a repo.|Global npm package in the nvm Node; integration files in Claude Code's config.|npm uninstall -g openwiki (see openwiki --help to remove the integration)."
+  "agy|Antigravity CLI (agy, official installer) for interactive TUI and headless (-p) automation using unified Google Antigravity auth.|~/.local/bin/agy; settings in ~/.gemini/antigravity-cli/settings.json.|rm -f ~/.local/bin/agy."
+  "qmd|QMD (QMD_VERSION, npm @tobilu/qmd) local-first hybrid Markdown search engine (BM25 + local GGUF embeddings + Qwen3 reranking + MCP HTTP daemon).|Global npm package in the nvm Node; SQLite index and GGUF models in ~/.cache/qmd/.|npm uninstall -g @tobilu/qmd (index stays in ~/.cache/qmd/)."
   "restore-files|Copies the profile's dotfiles into ~, part by part (you pick): shell rc files, git config and signers, ssh config, own scripts, Claude settings, VS Code settings and extensions, GNOME shortcuts, LaTeX tree, DataGrip sources.|Your home folder. A different existing file is kept as <name>.bak-restore.|Move a <name>.bak-restore file back over the restored one."
   "restore-packages|Installs the profile's package lists (you pick): apt packages one by one, snaps, uv tools, npm globals, conda environments.|System packages, ~/.local/share/uv/tools, the nvm Node, ~/miniconda3/envs.|Remove individually (sudo apt remove, snap remove, uv tool uninstall, npm uninstall -g, conda env remove -n)."
   "restore-system|Appends the profile's system/hosts-extra lines to /etc/hosts (lines already there are skipped).|/etc/hosts.|sudo edit /etc/hosts and delete the lines."
@@ -66,7 +68,7 @@ explain_field() {   # explain_field <id> <2=what 3=where 4=undo>
 explain() {
   local id=$1 st deps="" title line
   st="not installed"; is_installed "$id" && st="installed"; is_config "$id" && st="config step"
-  case $id in aider) deps="uv" ;; openwiki) deps="node" ;; vault-*) deps="rclone (when files aren't already in VAULT_DIR)" ;; esac
+  case $id in aider) deps="uv" ;; openwiki|qmd) deps="node" ;; vault-*) deps="rclone (when files aren't already in VAULT_DIR)" ;; esac
   title="$id — ${C_DESC[$id]}"
   printf -v line '%*s' "${#title}" ''
   printf '%s\n%s\n\n' "$title" "${line// /─}"
