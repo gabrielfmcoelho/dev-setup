@@ -58,7 +58,7 @@ jobs:
       # Satisfies the required `gh auth login` without a browser
       GH_TOKEN: ${{ github.token }}
       # Command-line tools only: desktop apps and services (docker, tailscale) need a real machine
-      TOOLS: base,gh,qol,rclone,openfortivpn,go,node,conda,uv,glab,astro,claude,opencode,aider,openwiki
+      TOOLS: base,gh,ripgrep,fd,fzf,bat,eza,yq,lazygit,tmux,zoxide,tree,htop,rclone,openfortivpn,go,node,conda,uv,glab,astro,claude,opencode,aider,openwiki
     steps:
       - name: A normal user with sudo (the script refuses to run as root)
         run: |
@@ -94,6 +94,12 @@ jobs:
           out=$(sudo -u dev -H --preserve-env=GH_TOKEN,TOOLS bash -c './setup-dev.sh --no-profile --only "$TOOLS"' 2>&1)
           echo "$out"
           if grep -E 'Installing' <<<"$out"; then echo "FAIL: the second run installed something"; exit 1; fi
+        shell: bash
+
+      - name: Uninstall removes what install added
+        run: |
+          sudo -u dev -H --preserve-env=GH_TOKEN bash -c './setup-dev.sh --no-profile --uninstall yq,lazygit,tree'
+          sudo -u dev -H bash -c '! test -e ~/.local/bin/yq && ! test -e ~/.local/bin/lazygit' && ! dpkg -s tree >/dev/null 2>&1
         shell: bash
 
       - name: Restore the example profile

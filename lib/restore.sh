@@ -25,6 +25,44 @@ put() {  # put <src> <dst> [mode]: copy, keeping a backup of a different existin
     echo "  $t"
 }
 
+# vscode_extensions: install the missing ones from vscode/extensions.txt in one `code` call.
+# Some machines can't run VS Code's signature check ("Signature verification failed: UnknownError").
+# Those extensions are retried without the check only if you agree (VSCODE_SKIP_SIGNATURE=yes|no
+# answers ahead; no terminal = no), through a throwaway settings folder: your own VS Code keeps the check.
+vscode_extensions() {
+    command -v code >/dev/null || { echo "  VS Code extensions: install VS Code first"; return 0; }
+    local have want=() args=() x out failed=() ans tmp
+    have="$(code --list-extensions 2>/dev/null)"
+    while read -r x; do
+        [ -n "$x" ] && ! grep -qix -- "$x" <<<"$have" && want+=("$x")
+    done < "$D/vscode/extensions.txt"
+    if [ ${#want[@]} -eq 0 ]; then echo "  VS Code extensions: all already installed"; return 0; fi
+    echo "  VS Code extensions: installing ${#want[@]} (one call, can take a minute)"
+    for x in "${want[@]}"; do args+=(--install-extension "$x"); done
+    if [ "${DRY:-0}" = 1 ]; then printf '  [dry] code %s\n' "${args[*]}"; return 0; fi
+    out="$(code "${args[@]}" --force 2>&1 | grep -v -e DeprecationWarning -e trace-deprecation)"
+    mapfile -t failed < <(grep -oP "Error while installing extension \K[^:]+" <<<"$out")
+    if [ ${#failed[@]} -gt 0 ] && grep -q 'Signature verification failed' <<<"$out"; then
+        ans="${VSCODE_SKIP_SIGNATURE:-}"
+        if [ -z "$ans" ] && [ -t 0 ]; then
+            echo "  VS Code couldn't verify the signature of ${#failed[@]} extension(s) on this machine (a VS Code"
+            echo "  bug on some systems, not a problem with the extensions): ${failed[*]}"
+            read -rp "  Install them without the signature check? Your VS Code settings keep it on. [y/N] " ans || ans=no
+        fi
+        if [[ "$ans" == [yY]* ]]; then
+            tmp="$(mktemp -d)"; mkdir -p "$tmp/User"
+            echo '{"extensions.verifySignature": false}' > "$tmp/User/settings.json"
+            args=(); for x in "${failed[@]}"; do args+=(--install-extension "$x"); done
+            out="$(code --user-data-dir "$tmp" --extensions-dir "$HOME/.vscode/extensions" "${args[@]}" --force 2>&1 \
+                | grep -v -e DeprecationWarning -e trace-deprecation)"
+            rm -rf "$tmp"
+            mapfile -t failed < <(grep -oP "Error while installing extension \K[^:]+" <<<"$out")
+        fi
+    fi
+    echo "  VS Code extensions: $(( ${#want[@]} - ${#failed[@]} )) installed${failed[0]:+, ${#failed[@]} not installed: ${failed[*]}}"
+    return 0
+}
+
 files() {
     echo "== files"
     if want shell; then for f in "${SHELL_FILES[@]}"; do [ -e "$D/home/$f" ] && put "$D/home/$f" "$HOME/$f"; done; fi
@@ -44,9 +82,7 @@ files() {
     if want vscode && [ -d "$D/vscode" ]; then
         put "$D/vscode/settings.json" "$HOME/.config/Code/User/settings.json"
         [ -d "$D/vscode/snippets" ] && mkdir -p "$HOME/.config/Code/User/snippets" && cp -r "$D/vscode/snippets/." "$HOME/.config/Code/User/snippets/"
-        echo "  VS Code extensions:"; command -v code >/dev/null \
-            && while read -r x; do run code --install-extension "$x" --force >/dev/null; done < "$D/vscode/extensions.txt" \
-            || echo "    (install VS Code first)"
+        [ -s "$D/vscode/extensions.txt" ] && vscode_extensions
     fi
     if want texmf && [ -d "$D/texmf" ]; then
         mkdir -p "$HOME/texmf" && cp -r "$D/texmf/." "$HOME/texmf/" && echo "  $HOME/texmf/"

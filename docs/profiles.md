@@ -46,7 +46,7 @@ Then push it somewhere private, and on a new machine use `--profile you/my-dev-p
 | `ssh/config` | restore-files: ssh | Host aliases only. Keys come from the vault. |
 | `local-bin/` | restore-files: scripts | Your own scripts, copied to `~/.local/bin`. |
 | `claude/` | restore-files: claude; claude-skills; claude-plugins | `CLAUDE.md`, `settings.json`, `skills/<name>/`, `plugins.txt` (`plugin@marketplace` per line), `marketplaces.tsv` (`name<TAB>owner/repo`). |
-| `vscode/` | restore-files: vscode | `settings.json`, `snippets/`, `extensions.txt`. |
+| `vscode/` | restore-files: vscode | `settings.json`, `snippets/`, `extensions.txt` (missing ones installed in one `code` call; if VS Code can't verify signatures on the machine, you're asked whether to install those without the check, which stays on in your own settings). |
 | `gnome/` | restore-files: gnome | `dconf dump` output for shortcuts, plus `favorite-apps.txt`. |
 | `texmf/`, `datagrip/` | restore-files: texmf, datagrip | Optional. |
 | `packages/` | restore-packages | `apt-manual.txt`, `snap.txt` (`name [--classic]`), `uv-tools.txt`, `npm-global.txt`, `conda/<env>.yml`. |
@@ -54,6 +54,10 @@ Then push it somewhere private, and on a new machine use `--profile you/my-dev-p
 | `repos.tsv` | restore-repos | `path<TAB>remote<TAB>url`. `origin` first for each path; parents before nested repos. |
 
 Anything missing is fine: the matching step or part just doesn't appear.
+
+In the menu, each skill in `claude/skills/` and each plugin and marketplace in `claude/plugins.txt` and
+`claude/marketplaces.tsv` is its own item under **Claude skills** and **Claude plugins**: install the ones you want,
+update or remove ones you already have. Without the menu, `--skills` and `--plugins` take `all`, `none` or a list.
 
 ## profile.conf settings
 

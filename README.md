@@ -4,8 +4,8 @@ Set up an Ubuntu machine for development by ticking boxes: languages, containers
 If you keep a **profile** (your dotfiles, package lists, repos, Claude Code skills and an encrypted vault of
 secrets), it also restores your whole setup on a new machine in one run.
 
-- **Pick what you want.** fzf menus by category, with a pane that explains each item: what it does, where it
-  installs, how to undo it. Or skip the menus with flags.
+- **Pick exactly what you want.** Open a category, set each item to install, skip, keep or remove, with a pane
+  that explains it: what it does, where it installs, how to undo it. Or skip the menus with flags.
 - **Same result every time.** Tools install at the versions pinned in `versions.env`, and every step checks first
   and skips what's already there. sudo is asked once, only if needed.
   Nothing personal is in this repo, and nothing changes before you confirm the plan.
@@ -25,14 +25,22 @@ git clone https://github.com/gabrielfmcoelho/dev-setup.git && cd dev-setup
 
 The menus:
 
-1. **New machine** (everything ticked) or **Pick by category** (missing tools ticked).
-2. **Categories:** Core, Git hosting, Languages, Containers, Data, Network & VPN, Editors & desktop, AI coding, and,
-   with a profile, Restore dotfiles, Vault, Sign-ins, Claude skills & plugins, Repos.
-3. **One list per ticked category.** The pane on the right explains the item under the cursor.
+1. **New machine** (everything missing set to install, every config step set to run) or **Pick by category**
+   (missing tools set to install, config steps set to skip).
+2. **The hub:** one line per category with what you've chosen inside it ("3 install · 1 remove"). **Enter** opens
+   the category under the cursor; **Review the plan and run** finishes; **esc** quits.
+3. **Inside a category,** every item shows its status and its action. **Space** or **tab** changes the action:
+   `[install]`/`[skip]` for missing tools, `[keep]`/`[remove]` for installed ones, `[run]`/`[skip]` for config
+   steps. **Enter** or **esc** goes back to the hub. The pane on the right explains the item under the cursor.
+   With a profile, **Claude skills** and **Claude plugins** are categories too: one item per skill, plugin and
+   marketplace in your profile, so you pick exactly which to install, update (copy the profile's newer version) or
+   remove.
+4. **The plan,** then "Go ahead?". Removals are listed with exactly what they delete and get their own question,
+   which defaults to no.
 
-Keys: **space**/**tab** tick, type to filter, **ctrl-a** all, **ctrl-d** none, **ctrl-/** hide the explanation,
-**enter** confirm, **esc** quit. On a fresh machine the script fetches fzf into `~/.cache/dev-setup` first (no
-sudo); without network it falls back to whiptail, then to a numbered prompt.
+Type to filter any list; **ctrl-/** hides the explanation. On a fresh machine the script fetches fzf into
+`~/.cache/dev-setup` first (no sudo). Without it you get whiptail or a numbered prompt instead: install-only
+checklists.
 
 After it finishes: open a new shell (PATH, nvm, zoxide), log out and in once if Docker was installed, and try
 `devtips`.
@@ -41,7 +49,8 @@ After it finishes: open a new shell (PATH, nvm, zoxide), log out and in once if 
 
 | Category | Components |
 |---|---|
-| Core | base apt packages; CLI pack: jq, yq, ripgrep, fd, fzf, bat, eza, tree, htop, tmux, zoxide, lazygit |
+| Core | base apt packages (curl, git, build-essential, gnupg, jq...) |
+| CLI tools | ripgrep, fd, fzf, bat, eza, yq, lazygit, tmux, zoxide, tree, htop (each on its own) |
 | Git hosting | gh (GitHub CLI, sign-in required), glab (GitLab CLI) |
 | Languages | Go, Node LTS via nvm, Miniconda, uv |
 | Containers | Docker CE + Compose |
@@ -118,6 +127,7 @@ Code, browser sync, mail, database tools.
 | `--yes` | Missing tools, no menus (also what happens without a terminal) |
 | `--all` | Every tool, no config steps |
 | `--only a,b` | Exactly these components |
+| `--uninstall a,b` | Remove these tools (listed in the plan with what gets deleted; `base` and `gh` stay) |
 | `--skip a,b` | The defaults (or `--bootstrap`) minus these |
 | `--categories a,b` / `--skip-categories a,b` | Limit to, or leave out, whole categories |
 | `--files`, `--packages`, `--skills`, `--plugins` | Inside a step: `all`, `none` or a list (dotfile parts, package lists, skills, plugins) |
@@ -127,7 +137,8 @@ Code, browser sync, mail, database tools.
 | `--docs` | Print `docs/components.md` |
 
 Environment: `DEV_SETUP_PROFILE` (profile folder), `VAULT_DIR` (where vault files are downloaded, default
-`~/restore-vault`), `DEV_SETUP_MENU=fzf|whiptail|text` (force a menu style), and any `*_VERSION` from
+`~/restore-vault`), `DEV_SETUP_MENU=fzf|whiptail|text` (force a menu style), `VSCODE_SKIP_SIGNATURE=yes|no` (answer ahead the
+question asked when VS Code can't verify extension signatures on a machine), and any `*_VERSION` from
 `versions.env` (`GO_VERSION=1.26.0 ./setup-dev.sh --only go`).
 
 ## Versions
@@ -160,6 +171,8 @@ Claude Code updates itself.
 - **Idempotent.** Each step checks before acting; re-running skips what's done. Delete a tool's folder and re-run to
   reinstall it.
 - **Previews.** `--dry-run`, the plan screen and `DRY=1 lib/restore.sh <step>` show what would happen first.
+- **Removal is explicit.** Nothing is removed unless you set it to `[remove]` or pass `--uninstall`, and the plan
+  shows the exact commands first. Your data stays: Docker images, `~/go`, the NotchNux clone.
 - **No silent overwrites.** Restoring a dotfile over a different one keeps the old file as `<name>.bak-restore`.
 - **sudo only when needed**, asked once and kept alive for the run. Tools that can live in `$HOME` do.
 - **No secrets in git.** Private keys and `.env` files go in the encrypted [vault](docs/vault.md). A pre-commit

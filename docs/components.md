@@ -16,12 +16,94 @@ The apt packages every other step relies on: curl, CA certificates, gnupg, build
 - **Undo:** Usually kept. sudo apt remove `<package>` for any you don't want.
 - **Sudo:** yes · **Kind:** tool
 
-### `qol`: CLI pack: fzf fd bat eza yq lazygit tmux zoxide tree htop
+## CLI tools
 
-Everyday CLI tools: jq, ripgrep, fd, fzf, bat, tree, htop, tmux, zoxide from apt; eza from its upstream apt repo; yq and lazygit as release binaries (YQ_VERSION, LAZYGIT_VERSION). Adds fd and bat names for Ubuntu's fdfind and batcat.
+### `ripgrep`: ripgrep (rg): fast grep that respects .gitignore
 
-- **Where:** apt packages; ~/.local/bin/{yq,lazygit,fd,bat}; eza repo in /etc/apt/sources.list.d/gierens.list.
-- **Undo:** sudo apt remove `<tools>`; rm ~/.local/bin/{yq,lazygit,fd,bat}.
+ripgrep (rg) from Ubuntu's apt: recursive grep that skips .gitignored files.
+
+- **Where:** apt package ripgrep (/usr/bin/rg).
+- **Undo:** sudo apt remove ripgrep.
+- **Sudo:** yes · **Kind:** tool
+
+### `fd`: fd: a friendlier find
+
+fd from Ubuntu's apt (named fdfind there), plus an fd link so the usual name works.
+
+- **Where:** apt package fd-find; link ~/.local/bin/fd.
+- **Undo:** sudo apt remove fd-find; rm ~/.local/bin/fd.
+- **Sudo:** yes · **Kind:** tool
+
+### `fzf`: fzf: fuzzy finder (Ctrl-R history, Ctrl-T files)
+
+fzf from Ubuntu's apt; the dev-setup shell block loads its Ctrl-R / Ctrl-T key bindings. (The menus use their own copy in ~/.cache/dev-setup when this one is too old.)
+
+- **Where:** apt package fzf.
+- **Undo:** sudo apt remove fzf.
+- **Sudo:** yes · **Kind:** tool
+
+### `bat`: bat: cat with syntax highlighting
+
+bat from Ubuntu's apt (named batcat there), plus a bat link.
+
+- **Where:** apt package bat; link ~/.local/bin/bat.
+- **Undo:** sudo apt remove bat; rm ~/.local/bin/bat.
+- **Sudo:** yes · **Kind:** tool
+
+### `eza`: eza: ls with git status and icons
+
+eza from its upstream apt repo (not in Ubuntu main).
+
+- **Where:** apt package eza; repo in /etc/apt/sources.list.d/gierens.list.
+- **Undo:** sudo apt remove eza; sudo rm /etc/apt/sources.list.d/gierens.list /etc/apt/keyrings/gierens.gpg.
+- **Sudo:** yes · **Kind:** tool
+
+### `yq`: yq: jq for YAML
+
+yq (mikefarah), the YQ_VERSION release binary.
+
+- **Where:** ~/.local/bin/yq.
+- **Undo:** rm ~/.local/bin/yq.
+- **Sudo:** no · **Kind:** tool
+
+### `lazygit`: lazygit: git in a TUI
+
+lazygit, the LAZYGIT_VERSION release binary.
+
+- **Where:** ~/.local/bin/lazygit.
+- **Undo:** rm ~/.local/bin/lazygit.
+- **Sudo:** no · **Kind:** tool
+
+### `tmux`: tmux: terminal multiplexer
+
+tmux from Ubuntu's apt.
+
+- **Where:** apt package tmux.
+- **Undo:** sudo apt remove tmux.
+- **Sudo:** yes · **Kind:** tool
+
+### `zoxide`: zoxide: smart cd (z, zi)
+
+zoxide from Ubuntu's apt; the dev-setup shell block runs zoxide init.
+
+- **Where:** apt package zoxide; its database in ~/.local/share/zoxide.
+- **Undo:** sudo apt remove zoxide.
+- **Sudo:** yes · **Kind:** tool
+
+### `tree`: tree: directory tree
+
+tree from Ubuntu's apt.
+
+- **Where:** apt package tree.
+- **Undo:** sudo apt remove tree.
+- **Sudo:** yes · **Kind:** tool
+
+### `htop`: htop: process viewer
+
+htop from Ubuntu's apt.
+
+- **Where:** apt package htop.
+- **Undo:** sudo apt remove htop.
 - **Sudo:** yes · **Kind:** tool
 
 ## Git hosting

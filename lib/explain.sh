@@ -6,7 +6,17 @@
 EXPLAIN=(
   "base|The apt packages every other step relies on: curl, CA certificates, gnupg, build-essential, git, unzip, xz-utils, rsync, jq, lsb-release, software-properties-common.|System packages (apt).|Usually kept. sudo apt remove <package> for any you don't want."
   "gh|GitHub CLI from GitHub's apt repo, then gh auth login (required, skipped when already signed in) and gh auth setup-git so git uses gh's token for https clones.|/usr/bin/gh; repo in /etc/apt/sources.list.d/github-cli.list; login in the keyring or ~/.config/gh.|gh auth logout; sudo apt remove gh; sudo rm /etc/apt/sources.list.d/github-cli.list."
-  "qol|Everyday CLI tools: jq, ripgrep, fd, fzf, bat, tree, htop, tmux, zoxide from apt; eza from its upstream apt repo; yq and lazygit as release binaries (YQ_VERSION, LAZYGIT_VERSION). Adds fd and bat names for Ubuntu's fdfind and batcat.|apt packages; ~/.local/bin/{yq,lazygit,fd,bat}; eza repo in /etc/apt/sources.list.d/gierens.list.|sudo apt remove <tools>; rm ~/.local/bin/{yq,lazygit,fd,bat}."
+  "ripgrep|ripgrep (rg) from Ubuntu's apt: recursive grep that skips .gitignored files.|apt package ripgrep (/usr/bin/rg).|sudo apt remove ripgrep."
+  "fd|fd from Ubuntu's apt (named fdfind there), plus an fd link so the usual name works.|apt package fd-find; link ~/.local/bin/fd.|sudo apt remove fd-find; rm ~/.local/bin/fd."
+  "fzf|fzf from Ubuntu's apt; the dev-setup shell block loads its Ctrl-R / Ctrl-T key bindings. (The menus use their own copy in ~/.cache/dev-setup when this one is too old.)|apt package fzf.|sudo apt remove fzf."
+  "bat|bat from Ubuntu's apt (named batcat there), plus a bat link.|apt package bat; link ~/.local/bin/bat.|sudo apt remove bat; rm ~/.local/bin/bat."
+  "eza|eza from its upstream apt repo (not in Ubuntu main).|apt package eza; repo in /etc/apt/sources.list.d/gierens.list.|sudo apt remove eza; sudo rm /etc/apt/sources.list.d/gierens.list /etc/apt/keyrings/gierens.gpg."
+  "yq|yq (mikefarah), the YQ_VERSION release binary.|~/.local/bin/yq.|rm ~/.local/bin/yq."
+  "lazygit|lazygit, the LAZYGIT_VERSION release binary.|~/.local/bin/lazygit.|rm ~/.local/bin/lazygit."
+  "tmux|tmux from Ubuntu's apt.|apt package tmux.|sudo apt remove tmux."
+  "zoxide|zoxide from Ubuntu's apt; the dev-setup shell block runs zoxide init.|apt package zoxide; its database in ~/.local/share/zoxide.|sudo apt remove zoxide."
+  "tree|tree from Ubuntu's apt.|apt package tree.|sudo apt remove tree."
+  "htop|htop from Ubuntu's apt.|apt package htop.|sudo apt remove htop."
   "rclone|rclone, the sync tool the vault steps use to download encrypted files from your VAULT_REMOTE (Google Drive by default).|apt package; its remotes in ~/.config/rclone/rclone.conf.|sudo apt remove rclone; rm ~/.config/rclone/rclone.conf."
   "openfortivpn|openfortivpn, a client for Fortinet SSL VPNs. Your profile's VPN_* settings say whether repos need it.|apt package; config in /etc/openfortivpn/config (restored by vault-secrets).|sudo apt remove openfortivpn."
   "tailscale|Tailscale from its official apt repo (falls back to the Ubuntu 24.04 repo when your release isn't listed yet). Signing in is the tailscale-login step.|apt package and tailscaled service; repo in /etc/apt/sources.list.d/tailscale.list.|sudo tailscale logout; sudo apt remove tailscale; sudo rm /etc/apt/sources.list.d/tailscale.list."
@@ -38,21 +48,29 @@ EXPLAIN=(
   "vault-cleanup|Deletes the downloaded vault files from VAULT_DIR, and the folder when it's empty.|VAULT_DIR (~/restore-vault).|Nothing to undo: the originals stay on VAULT_REMOTE."
 )
 
+# Read EXPLAIN into maps once (explain runs for every menu item; no subprocess per lookup)
+declare -A E_WHAT E_WHERE E_UNDO
+_e=""; for _e in "${EXPLAIN[@]}"; do
+  IFS='|' read -r _id _what _where _undo <<<"$_e"
+  E_WHAT[$_id]=$_what; E_WHERE[$_id]=$_where; E_UNDO[$_id]=$_undo
+done; unset _e _id _what _where _undo
+
 explain_field() {   # explain_field <id> <2=what 3=where 4=undo>
-  local e; for e in "${EXPLAIN[@]}"; do [[ "${e%%|*}" == "$1" ]] && { cut -d'|' -f"$2" <<<"$e"; return; }; done
+  case $2 in 2) echo "${E_WHAT[$1]:-}" ;; 3) echo "${E_WHERE[$1]:-}" ;; 4) echo "${E_UNDO[$1]:-}" ;; esac
 }
 
 # explain <id>: plain-text explanation (menu preview and --explain)
 explain() {
-  local id=$1 st deps="" title
+  local id=$1 st deps="" title line
   st="not installed"; is_installed "$id" && st="installed"; is_config "$id" && st="config step"
   case $id in aider) deps="uv" ;; openwiki) deps="node" ;; vault-*) deps="rclone (when files aren't already in VAULT_DIR)" ;; esac
-  title="$id — $(comp_desc "$id")"
-  printf '%s\n%s\n\n' "$title" "$(sed 's/./─/g' <<<"$title")"
-  printf 'What:   %s\n\n' "$(explain_field "$id" 2)"
-  printf 'Where:  %s\n\n' "$(explain_field "$id" 3)"
-  printf 'Undo:   %s\n\n' "$(explain_field "$id" 4)"
-  printf 'Sudo:   %s\n' "$( [[ $(comp_sudo "$id") == 1 ]] && echo yes || echo no)"
+  title="$id — ${C_DESC[$id]}"
+  printf -v line '%*s' "${#title}" ''
+  printf '%s\n%s\n\n' "$title" "${line// /─}"
+  printf 'What:   %s\n\n' "${E_WHAT[$id]:-}"
+  printf 'Where:  %s\n\n' "${E_WHERE[$id]:-}"
+  printf 'Undo:   %s\n\n' "${E_UNDO[$id]:-}"
+  printf 'Sudo:   %s\n' "$( [[ ${C_SUDO[$id]} == 1 ]] && echo yes || echo no)"
   printf 'Status: %s\n' "$st"
   [[ -n "$deps" ]] && printf 'Pulls in: %s\n' "$deps"
   return 0

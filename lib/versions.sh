@@ -12,7 +12,17 @@ installed_version() {
   case $1 in
     base)         pkgs_ok build-essential git curl && echo "apt" ;;
     gh)           ver gh --version ;;
-    qol)          has fzf && echo "fzf $(ver fzf --version), yq $(ver yq --version), lazygit $(ver lazygit --version), eza $(ver eza --version)" ;;
+    ripgrep)      ver rg --version ;;
+    fd)           ver fdfind --version ;;
+    fzf)          pkgs_ok fzf && ver fzf --version ;;
+    bat)          ver batcat --version ;;
+    eza)          ver eza --version ;;
+    yq)           ver yq --version ;;
+    lazygit)      ver lazygit --version ;;
+    tmux)         ver tmux -V ;;
+    zoxide)       ver zoxide --version ;;
+    tree)         ver tree --version ;;
+    htop)         ver htop --version ;;
     rclone)       ver rclone version ;;
     openfortivpn) ver openfortivpn --version ;;
     tailscale)    ver tailscale version ;;
@@ -42,7 +52,7 @@ pin_var() {
     go) echo GO_VERSION ;; node) echo NODE_VERSION ;; uv) echo UV_VERSION ;; conda) echo MINICONDA_VERSION ;;
     glab) echo GLAB_VERSION ;; astro) echo ASTRO_VERSION ;; dbx) echo DBX_VERSION ;; opencode) echo OPENCODE_VERSION ;;
     aider) echo AIDER_VERSION ;; openwiki) echo OPENWIKI_VERSION ;; claude) echo CLAUDE_VERSION ;;
-    qol) echo "LAZYGIT_VERSION YQ_VERSION" ;;
+    yq) echo YQ_VERSION ;; lazygit) echo LAZYGIT_VERSION ;;
   esac
 }
 pin_of() { local v out=""; for v in $(pin_var "$1"); do out+="${out:+, }${!v}"; done; echo "${out:--}"; }

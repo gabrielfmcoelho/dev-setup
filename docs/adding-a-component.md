@@ -1,6 +1,6 @@
 # Adding a component
 
-A component is one checkbox in the menu. Adding one touches four places, all small.
+A component is one item in the menu. Adding one touches five places, all small.
 
 ## 1. Declare it — `setup-dev.sh`, `COMPONENTS`
 
@@ -50,7 +50,17 @@ Rules every `do_` function follows:
 
 If it needs another component, add a line next to the other `needs` calls: `needs mytool node`.
 
-## 4. Explain it — `lib/explain.sh`, `EXPLAIN`
+## 4. Remove it — `un_<id>`
+
+```bash
+un_mytool() { apt_remove mytool; rm_list mytool mytool.gpg; }
+```
+
+Every tool except `base` and `gh` must have one: it's what `[remove]` in the menu and `--uninstall mytool` run.
+Undo exactly what `do_mytool` did (package, repo list, binaries in `~/.local/bin`) and leave the user's data alone.
+Helpers: `apt_remove <pkg...>`, `rm_list <list name> <keyring file>`.
+
+## 5. Explain it — `lib/explain.sh`, `EXPLAIN`
 
 ```bash
 "mytool|What it is and what the step does.|Where it puts files.|How to remove it."
@@ -70,6 +80,7 @@ bash -n setup-dev.sh
 ./setup-dev.sh --only mytool --dry-run
 ./setup-dev.sh --only mytool            # for real
 ./setup-dev.sh --only mytool            # again: it should skip
+./setup-dev.sh --uninstall mytool       # and back off
 ./setup-dev.sh --versions               # shows it, next to its pin
 ```
 

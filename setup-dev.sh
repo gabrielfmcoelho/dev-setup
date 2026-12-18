@@ -16,6 +16,7 @@
 #   ./setup-dev.sh --explain <id|all>  what a component does, where it installs, how to undo it
 #   ./setup-dev.sh --docs              print docs/components.md (generated from the same data)
 #   ./setup-dev.sh --versions          installed version of each tool next to its pin (versions.env)
+#   ./setup-dev.sh --uninstall a,b     remove these tools (shown in the plan first; base and gh stay)
 #   ./setup-dev.sh --profile <dir|owner/repo>   your profile (dotfiles, packages, repos, vault...);
 #                                      a GitHub repo is cloned next to this one. Remembered for next runs.
 #   ./setup-dev.sh --no-profile        tools only, ignore the remembered profile
@@ -75,6 +76,7 @@ pinned() { local v="${!1}"; if [[ "$v" == latest ]]; then "${@:2}"; else echo "$
 # Categories, in menu order: id | label
 CATEGORIES=(
   "core|Core"
+  "cli|CLI tools"
   "git|Git hosting"
   "languages|Languages"
   "containers|Containers"
@@ -93,7 +95,17 @@ CATEGORIES=(
 COMPONENTS=(
   "base|1|tool|core|Base apt packages (curl, build-essential, git, gnupg, jq, unzip, rsync...)"
   "gh|1|tool|git|GitHub CLI (gh) + gh auth login (required)"
-  "qol|1|tool|core|CLI pack: fzf fd bat eza yq lazygit tmux zoxide tree htop"
+  "ripgrep|1|tool|cli|ripgrep (rg): fast grep that respects .gitignore"
+  "fd|1|tool|cli|fd: a friendlier find"
+  "fzf|1|tool|cli|fzf: fuzzy finder (Ctrl-R history, Ctrl-T files)"
+  "bat|1|tool|cli|bat: cat with syntax highlighting"
+  "eza|1|tool|cli|eza: ls with git status and icons"
+  "yq|0|tool|cli|yq: jq for YAML"
+  "lazygit|0|tool|cli|lazygit: git in a TUI"
+  "tmux|1|tool|cli|tmux: terminal multiplexer"
+  "zoxide|1|tool|cli|zoxide: smart cd (z, zi)"
+  "tree|1|tool|cli|tree: directory tree"
+  "htop|1|tool|cli|htop: process viewer"
   "rclone|1|tool|network|rclone (pulls the encrypted vaults from Google Drive)"
   "openfortivpn|1|tool|network|openfortivpn (Fortinet VPN client)"
   "tailscale|1|tool|network|Tailscale"
@@ -127,7 +139,19 @@ COMPONENTS=(
 
 # installed_<id>: true when the component is already in place
 installed_base()         { pkgs_ok curl ca-certificates gnupg build-essential git unzip xz-utils rsync jq; }
-installed_qol()          { pkgs_ok jq ripgrep fd-find fzf bat tree htop tmux zoxide && has eza && has yq && has lazygit; }
+# CLI tools from Ubuntu's apt: id → package
+declare -A APT_PKG=([ripgrep]=ripgrep [fd]=fd-find [fzf]=fzf [bat]=bat [tmux]=tmux [zoxide]=zoxide [tree]=tree [htop]=htop)
+installed_ripgrep()      { pkgs_ok ripgrep; }
+installed_fd()           { pkgs_ok fd-find; }
+installed_fzf()          { pkgs_ok fzf; }
+installed_bat()          { pkgs_ok bat; }
+installed_eza()          { has eza; }
+installed_yq()           { has yq; }
+installed_lazygit()      { has lazygit; }
+installed_tmux()         { pkgs_ok tmux; }
+installed_zoxide()       { pkgs_ok zoxide; }
+installed_tree()         { pkgs_ok tree; }
+installed_htop()         { pkgs_ok htop; }
 installed_rclone()       { has rclone; }
 installed_openfortivpn() { has openfortivpn; }
 installed_tailscale()    { has tailscale; }
@@ -175,6 +199,8 @@ is_installed() {
   [[ ${INST[$1]} == 1 ]]
 }
 warm_installed() { local id; for id in "${IDS[@]}"; do is_installed "$id" || true; done; }
+# removable: every tool except the two everything else needs (each has an un_<id> function)
+removable() { ! is_config "$1" && [[ $1 != base && $1 != gh ]]; }
 cat_ids()    { local c; for c in "${CATEGORIES[@]}"; do echo "${c%%|*}"; done; }
 cat_label()  { local c; for c in "${CATEGORIES[@]}"; do [[ "${c%%|*}" == "$1" ]] && { echo "${c#*|}"; return; }; done; }
 cat_items()  { local id; for id in "${IDS[@]}"; do [[ ${C_CAT[$id]} == "$1" ]] && echo "$id"; done; return 0; }
@@ -187,9 +213,10 @@ default_on() {
 }
 
 # ─────────────────────────────── arguments ─────────────────────────────
+UNINSTALL=""
 MODE=menu; ONLY=""; SKIP=""; DRY=0; CATS=""; SKIP_CATS=""; PROFILE_ARG=""; NO_PROFILE=0; EXPLAIN_ID=""
 PLUGINS_ARG=""; SKILLS_ARG=""; FILES_ARG=""; PACKAGES_ARG=""
-usage() { sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; }
 val() { [[ -n "${2:-}" && "$2" != --* ]] || die "$1 needs a value"; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -197,6 +224,7 @@ while [[ $# -gt 0 ]]; do
     --all)              MODE=all ;;
     --only)             val "$@"; MODE=only; ONLY=$2; shift ;;
     --skip)             val "$@"; SKIP=$2; shift; [[ $MODE == menu ]] && MODE=defaults ;;
+    --uninstall)        val "$@"; UNINSTALL=$2; shift; [[ $MODE == menu ]] && MODE=only ;;
     --categories)       val "$@"; CATS=$2; shift; [[ $MODE == menu ]] && MODE=defaults ;;
     --skip-categories)  val "$@"; SKIP_CATS=$2; shift; [[ $MODE == menu ]] && MODE=defaults ;;
     --profile)          val "$@"; PROFILE_ARG=$2; shift ;;
@@ -365,7 +393,7 @@ preview_new() {
 preview()     { printf '%s\n' "$2" > "$PV/$1"; }
 preview_off() { PV=""; }
 UI=""
-FZF_MIN=0.46.0   # FZF_SELECT_COUNT (lets Enter confirm an empty selection)
+FZF_MIN=0.73.0   # --id-nth (the hub keeps the cursor on an item while its action changes)
 fzf_ok() {
   local v; v="$("$1" --version 2>/dev/null | awk '{print $1}')"
   [[ -n "$v" && "$(printf '%s\n' "$FZF_MIN" "$v" | sort -V | head -n1)" == "$FZF_MIN" ]]
@@ -533,13 +561,192 @@ menu_flow() {
   done
 }
 
+# ──────────────────────────────── the hub ──────────────────────────────
+# fzf only. Home screen: one line per category with what you chose inside it; Enter opens a
+# category, where every item shows its action ([install] [skip] [keep] [remove] [run]) and space
+# or tab changes it. The state lives in state.tsv; hub.sh (written below) draws the lists and
+# changes actions, so fzf can redraw instantly. Without fzf, menu_flow's checklists (install only).
+write_hub_helper() {
+  cat > "$1" <<'HUB'
+#!/usr/bin/env bash
+# dev-setup menu helper (temporary): fzf calls it to draw lists and change actions.
+# state.tsv: id <TAB> category <TAB> action <TAB> allowed actions <TAB> status <TAB> description
+D="$(cd "$(dirname "$0")" && pwd)"; ST="$D/state.tsv"
+G=$'\033[1;32m' R=$'\033[1;31m' C=$'\033[1;36m' DIM=$'\033[2m' B=$'\033[1m' O=$'\033[0m'
+Y=$'\033[1;33m'
+col() { case $1 in install|add) printf %s "$G" ;; update) printf %s "$Y" ;; remove) printf %s "$R" ;; run) printf %s "$C" ;; *) printf %s "$DIM" ;; esac; }
+summary() {   # summary <cat|all>: "2 install · 1 remove", colored
+  awk -F'\t' -v c="$1" -v G="$G" -v R="$R" -v C="$C" -v Y="$Y" -v DIM="$DIM" -v O="$O" '
+    (c=="all" || $2==c) && $3!="keep" && $3!="skip" { n[$3]++ }
+    END { s=""
+      if (n["install"]) s=s G n["install"] " install" O
+      if (n["add"])     s=s (s?" · ":"") G n["add"] " add" O
+      if (n["update"])  s=s (s?" · ":"") Y n["update"] " update" O
+      if (n["run"])     s=s (s?" · ":"") C n["run"] " run" O
+      if (n["remove"])  s=s (s?" · ":"") R n["remove"] " remove" O
+      print (s ? s : DIM "nothing to do" O) }' "$ST"
+}
+case $1 in
+  render)   # the items of one category
+    while IFS=$'\t' read -r id cat act ch st desc; do
+      [[ $cat == "$2" ]] || continue
+      printf '%s\t%s%-15s%s %s%-10s%s %s%-10s%s %s\n' "$id" "$B" "$id" "$O" "$DIM" "$st" "$O" "$(col "$act")" "[$act]" "$O" "$desc"
+    done < "$ST" ;;
+  cycle)    # next allowed action for one item
+    awk -F'\t' -v OFS='\t' -v id="$2" '$1==id { n=split($4,a,","); for (i=1;i<=n;i++) if (a[i]==$3) { $3=a[i%n+1]; break } } { print }' \
+      "$ST" > "$ST.tmp" && mv "$ST.tmp" "$ST" ;;
+  hub)      # the home screen
+    while IFS=$'\t' read -r c label; do printf '%s\t%s%-26s%s %s\n' "$c" "$B" "$label" "$O" "$(summary "$c")"; done < "$D/cats.tsv"
+    printf '__run\t%s▶ Review the plan and run%s     %s\n' "$G" "$O" "$(summary all)"
+    printf '__quit\t%sQuit without changes%s\n' "$DIM" "$O" ;;
+  peek)     # hub preview: a category's items, or the whole plan
+    if [[ $2 == __run ]]; then
+      echo "The plan so far"; echo "───────────────"
+      for a in install add update run remove; do
+        l=$(awk -F'\t' -v a="$a" '$3==a {printf "%s ", $1}' "$ST")
+        [[ -n $l ]] && printf '\n%s:\n  %s\n' "$a" "$l"
+      done
+      echo; echo "Enter shows it again with sudo needs and asks before anything runs."
+    elif [[ $2 == __quit ]]; then echo "Leave without installing or removing anything."
+    else
+      awk -F'\t' -v c="$2" '$1==c {print $2; gsub(/./,"─",$2); print $2}' "$D/cats.tsv"; echo
+      awk -F'\t' -v c="$2" '$2==c {printf "%-10s %-15s %s\n", "[" $3 "]", $1, $5}' "$ST"
+      echo; echo "Enter opens it: space or tab changes an item's action."
+    fi ;;
+esac
+HUB
+  chmod +x "$1"
+}
+
+REMOVE=(); HUB_CLAUDE=0
+FILES_PICK=(); PKGS_PICK=(); SKILLS_PICK=(); PLUGINS_PICK=(); MARKETS_PICK=()
+SKILLS_REMOVE=(); PLUGINS_REMOVE=(); MARKETS_REMOVE=()
+
+# skill_desc <dir>: the description line of its SKILL.md (handles "description: >-" blocks)
+skill_desc() {
+  awk '/^description:/ { sub(/^description: */, ""); if ($0 ~ /^[>|]-?$/ || $0 == "") { getline; sub(/^ +/, "") } print; exit }' \
+    "$1/SKILL.md" 2>/dev/null | cut -c1-80
+}
+mkt_src() { awk -F'\t' -v n="$1" '$1==n {print $2}' "$CLAUDE_DIR/marketplaces.tsv"; }
+
+hub_flow() {
+  local who="no profile: tools only"; [[ -n "$PROFILE_DIR" ]] && who="profile: $PROFILE_DIR"
+  PRESET="$(ui_single "dev-setup · $who" \
+    bootstrap "New machine: everything missing set to install, every config step set to run" \
+    pick      "Pick by category: missing tools set to install, config steps to skip; change anything")" || die "Cancelled."
+  [[ -n "$PRESET" ]] || die "Cancelled."
+
+  preview_new
+  local H="$PREVIEW_ROOT/hub.sh" ST="$PREVIEW_ROOT/state.tsv" id c act choices st pick pos=1
+  write_hub_helper "$H"
+  : > "$ST"
+  row() { printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$@" >> "$ST"; }
+  for id in "${IDS[@]}"; do
+    [[ $id == claude-skills || $id == claude-plugins ]] && continue   # replaced by one item per skill/plugin below
+    if is_config "$id"; then
+      st=config; choices="run,skip"; if default_on "$id"; then act=run; else act=skip; fi
+    elif is_installed "$id"; then
+      st=installed; act=keep; if removable "$id"; then choices="keep,remove"; else choices="keep"; fi
+    else
+      st=missing; choices="install,skip"; if default_on "$id"; then act=install; else act=skip; fi
+    fi
+    row "$id" "$(comp_cat "$id")" "$act" "$choices" "$st" "$(comp_desc "$id")"
+    preview "$id" "$(explain "$id")"
+  done
+
+  # Claude skills and plugins from the profile: one item each. New ones start as install with
+  # "New machine", skip with "Pick by category"; ones you have can be kept, updated or removed.
+  local x m fresh=skip; [[ $PRESET == bootstrap ]] && fresh=install
+  local has_skills=0 has_plugins=0
+  if [[ " ${IDS[*]} " == *" claude-skills "* ]]; then
+    has_skills=1
+    while read -r x; do
+      if [[ -d "$HOME/.claude/skills/$x" ]]; then
+        row "skill:$x" skills keep "keep,update,remove" installed "$(skill_desc "$CLAUDE_DIR/skills/$x")"
+      else
+        row "skill:$x" skills "$fresh" "install,skip" missing "$(skill_desc "$CLAUDE_DIR/skills/$x")"
+      fi
+      preview "skill:$x" "$(head -n 40 "$CLAUDE_DIR/skills/$x/SKILL.md" 2>/dev/null)"$'\n\n'"install/update: copies the profile's version to ~/.claude/skills/$x"$'\n'"remove: deletes ~/.claude/skills/$x"
+    done < <(find "$CLAUDE_DIR/skills" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
+  fi
+  if [[ " ${IDS[*]} " == *" claude-plugins "* ]]; then
+    has_plugins=1
+    local inst="$HOME/.claude/plugins/installed_plugins.json" known="$HOME/.claude/plugins/known_marketplaces.json"
+    while read -r x; do
+      [[ -n "$x" ]] || continue
+      if grep -qF "\"$x\"" "$inst" 2>/dev/null; then row "plugin:$x" plugins keep "keep,remove" installed "from ${x##*@}"
+      else row "plugin:$x" plugins "$fresh" "install,skip" missing "from ${x##*@}"; fi
+      preview "plugin:$x" "Plugin ${x%@*} from marketplace ${x##*@} ($(mkt_src "${x##*@}"))"$'\n\n'"install: claude plugin install $x (user scope); its marketplace is added first"$'\n'"remove:  claude plugin uninstall $x"
+    done < "$CLAUDE_DIR/plugins.txt"
+    while IFS=$'\t' read -r m _; do
+      [[ -n "$m" ]] || continue
+      if grep -qF "\"$m\"" "$known" 2>/dev/null; then row "market:$m" plugins keep "keep,remove" added "marketplace $(mkt_src "$m")"
+      else row "market:$m" plugins skip "add,skip" missing "marketplace $(mkt_src "$m") (plugins add theirs anyway)"; fi
+      preview "market:$m" "Marketplace $m ($(mkt_src "$m"))"$'\n\n'"add:    claude plugin marketplace add $(mkt_src "$m")"$'\n'"remove: claude plugin marketplace remove $m"$'\n\n'"Plugins from it in your profile:"$'\n'"$(grep "@$m\$" "$CLAUDE_DIR/plugins.txt" | sed 's/^/  /')"
+    done < "$CLAUDE_DIR/marketplaces.tsv"
+  fi
+  for c in $(cat_ids); do
+    if [[ $c == claude ]]; then
+      [[ $has_skills == 1 ]]  && printf 'skills\tClaude skills (profile)\n'
+      [[ $has_plugins == 1 ]] && printf 'plugins\tClaude plugins (profile)\n'
+      continue
+    fi
+    [[ -n "$(cat_items "$c")" ]] && printf '%s\t%s\n' "$c" "$(cat_label "$c")"
+  done > "$PREVIEW_ROOT/cats.tsv"
+
+  local tab=(--delimiter $'\t' --with-nth 2..)
+  local pvw=(--preview-window 'right,46%,wrap,<120(down,45%,wrap)' --bind 'ctrl-/:toggle-preview')
+  while true; do
+    pick="$("$H" hub | "$FZF" "${FZF_COMMON[@]}" "${tab[@]}" "${pvw[@]}" --border-label " dev-setup · $who " \
+      --header 'enter: open a category · esc: quit' --bind "load:pos($pos)" --preview "'$H' peek {1}" \
+      | cut -f1)" || die "Cancelled."
+    case "$pick" in
+      ""|__quit) die "Cancelled." ;;
+      __run) break ;;
+    esac
+    pos="$("$H" hub | cut -f1 | grep -nx -- "$pick" | cut -d: -f1)"
+    "$H" render "$pick" | "$FZF" "${FZF_COMMON[@]}" "${tab[@]}" "${pvw[@]}" --track --id-nth 1 \
+      --border-label " $(cat_label "$pick") " \
+      --header 'space/tab: change action · enter or esc: back to the categories' \
+      --bind "space:execute-silent('$H' cycle {1})+reload('$H' render $pick)" \
+      --bind "tab:execute-silent('$H' cycle {1})+reload('$H' render $pick)" \
+      --preview "cat '$PV'/{1} 2>/dev/null" >/dev/null || true
+  done
+  while IFS=$'\t' read -r id _ act _; do
+    case "$id:$act" in
+      skill:*:install|skill:*:update) x=${id#skill:}; SKILLS_PICK+=("${x%:*}") ;;
+      skill:*:remove)   x=${id#skill:}; SKILLS_REMOVE+=("${x%:*}") ;;
+      plugin:*:install) x=${id#plugin:}; PLUGINS_PICK+=("$x"); MARKETS_PICK+=("${x##*@}") ;;
+      plugin:*:remove)  PLUGINS_REMOVE+=("${id#plugin:}") ;;
+      market:*:add)     MARKETS_PICK+=("${id#market:}") ;;
+      market:*:remove)  MARKETS_REMOVE+=("${id#market:}") ;;
+      skill:*|plugin:*|market:*) ;;
+      *:install|*:run)  SELECTED+=("$id") ;;
+      *:remove)         REMOVE+=("$id") ;;
+    esac
+  done < "$ST"
+  [[ ${#MARKETS_PICK[@]} -gt 0 ]] && mapfile -t MARKETS_PICK < <(printf '%s\n' "${MARKETS_PICK[@]}" | sort -u)
+  HUB_CLAUDE=1
+  [[ ${#SKILLS_PICK[@]} -gt 0 || ${#SKILLS_REMOVE[@]} -gt 0 ]] && SELECTED+=(claude-skills)
+  [[ ${#PLUGINS_PICK[@]} -gt 0 || ${#PLUGINS_REMOVE[@]} -gt 0 || ${#MARKETS_PICK[@]} -gt 0 || ${#MARKETS_REMOVE[@]} -gt 0 ]] && SELECTED+=(claude-plugins)
+  return 0
+}
+
 case "$MODE" in
   all)      for id in $(comp_ids); do is_config "$id" || SELECTED+=("$id"); done ;;
   only)     for id in $(tr ',' ' ' <<<"$ONLY"); do valid_id "$id"; SELECTED+=("$id"); done ;;
   defaults) for id in $(comp_ids); do default_on "$id" && SELECTED+=("$id"); done ;;
-  menu)     if [[ $INTERACTIVE == 1 ]]; then menu_flow
+  menu)     if [[ $INTERACTIVE == 1 && $UI == fzf ]]; then hub_flow
+            elif [[ $INTERACTIVE == 1 ]]; then menu_flow
             else for id in $(comp_ids); do default_on "$id" && SELECTED+=("$id"); done; fi ;;
 esac
+
+# --uninstall: what to remove (only tools that are installed and removable)
+for id in ${UNINSTALL//,/ }; do
+  valid_id "$id"
+  removable "$id" || die "$id can't be removed by this script (base and gh are needed by everything else; config steps aren't removable)"
+  if is_installed "$id"; then REMOVE+=("$id"); else warn "$id isn't installed, nothing to remove"; fi
+done
 
 # --categories / --skip-categories filter what was selected
 in_cats() {
@@ -572,7 +779,7 @@ if ! installed_gh && [[ " ${PLAN[*]} " != *" gh "* ]]; then
   PLAN=(gh "${PLAN[@]}")
 fi
 
-[[ ${#PLAN[@]} -gt 0 ]] || { echo "Nothing selected."; exit 0; }
+[[ ${#PLAN[@]} -gt 0 || ${#REMOVE[@]} -gt 0 ]] || { echo "Nothing selected."; exit 0; }
 inplan() { [[ " ${PLAN[*]} " == *" $1 "* ]]; }
 
 # ───────────────────────── picks inside steps ──────────────────────────
@@ -586,7 +793,6 @@ pick_parts() {
 }
 count() { grep -cv '^[[:space:]]*$' "$1" 2>/dev/null || echo 0; }
 
-FILES_PICK=(); PKGS_PICK=(); SKILLS_PICK=(); PLUGINS_PICK=(); MARKETS_PICK=()
 if inplan restore-files; then
   D="$PROFILE_DIR"; parts=()
   [[ -n "$(compgen -G "$D/home/.*" || true)" ]] && parts+=(shell "${SHELL_FILES[*]}")
@@ -628,12 +834,7 @@ if inplan restore-packages; then
   PKGS_PICK=("${PICKED[@]}")
 fi
 
-# skill_desc <dir>: the description line of its SKILL.md (handles "description: >-" blocks)
-skill_desc() {
-  awk '/^description:/ { sub(/^description: */, ""); if ($0 ~ /^[>|]-?$/ || $0 == "") { getline; sub(/^ +/, "") } print; exit }' \
-    "$1/SKILL.md" 2>/dev/null | cut -c1-80
-}
-if inplan claude-skills; then
+if inplan claude-skills && [[ $HUB_CLAUDE == 0 ]]; then
   mapfile -t all < <(find "$CLAUDE_DIR/skills" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
   if [[ -z "$SKILLS_ARG" && $INTERACTIVE == 1 ]]; then
     args=()
@@ -649,7 +850,7 @@ if inplan claude-skills; then
   else from_arg skill "$SKILLS_ARG" "${all[@]}"; fi
   SKILLS_PICK=("${PICKED[@]}")
 fi
-if inplan claude-plugins; then
+if inplan claude-plugins && [[ $HUB_CLAUDE == 0 ]]; then
   mapfile -t all < <(grep -v '^[[:space:]]*$' "$CLAUDE_DIR/plugins.txt")
   mapfile -t mkts < <(cut -f1 "$CLAUDE_DIR/marketplaces.tsv" | grep -v '^[[:space:]]*$')
   if [[ -z "$PLUGINS_ARG" && $INTERACTIVE == 1 ]]; then
@@ -677,7 +878,7 @@ fi
 
 # ─────────────────────────────── the plan ──────────────────────────────
 NEEDS_SUDO=0
-for id in "${PLAN[@]}"; do [[ $(comp_sudo "$id") == 1 ]] && NEEDS_SUDO=1; done
+for id in "${PLAN[@]}" "${REMOVE[@]}"; do [[ $(comp_sudo "$id") == 1 ]] && NEEDS_SUDO=1; done
 
 log "Plan"
 if [[ -n "$PROFILE_DIR" ]]; then echo "  profile: $PROFILE_DIR"; else echo "  profile: none (tools only)"; fi
@@ -685,16 +886,33 @@ for c in $(cat_ids); do
   line=""; for id in $(cat_items "$c"); do inplan "$id" && line+="$id "; done
   [[ -n "$line" ]] && printf '  %-24s %s\n' "$(cat_label "$c")" "$line"
 done
-echo "  + gh auth login (required; skipped if already signed in)"
+[[ ${#PLAN[@]} -gt 0 ]] && echo "  + gh auth login (required; skipped if already signed in)"
+if [[ ${#REMOVE[@]} -gt 0 ]]; then
+  printf '  \033[1;31m%-24s %s\033[0m\n' "Remove" "${REMOVE[*]}"
+  for id in "${REMOVE[@]}"; do printf '    %-12s %s\n' "$id" "$(explain_field "$id" 4)"; done
+fi
 inplan restore-files    && echo "  dotfiles: ${FILES_PICK[*]:-none}"
 inplan restore-packages && echo "  packages: ${PKGS_PICK[*]:-none}"
 inplan claude-skills    && echo "  skills (${#SKILLS_PICK[@]}): ${SKILLS_PICK[*]:-none}"
 inplan claude-plugins   && echo "  plugins (${#PLUGINS_PICK[@]}): ${PLUGINS_PICK[*]:-none}" && echo "  marketplaces: ${MARKETS_PICK[*]:-none}"
+[[ ${#SKILLS_REMOVE[@]} -gt 0 ]]  && printf '  \033[1;31mremove skills:\033[0m %s  (rm -rf ~/.claude/skills/<name>)\n' "${SKILLS_REMOVE[*]}"
+[[ ${#PLUGINS_REMOVE[@]} -gt 0 ]] && printf '  \033[1;31mremove plugins:\033[0m %s  (claude plugin uninstall)\n' "${PLUGINS_REMOVE[*]}"
+[[ ${#MARKETS_REMOVE[@]} -gt 0 ]] && printf '  \033[1;31mremove marketplaces:\033[0m %s  (claude plugin marketplace remove)\n' "${MARKETS_REMOVE[*]}"
 [[ $NEEDS_SUDO == 1 ]] && echo "  (some steps use sudo)"
 if [[ $DRY == 1 ]]; then echo "  dry run: nothing changed"; exit 0; fi
 if [[ $INTERACTIVE == 1 ]]; then
   read -rp $'\n'"Go ahead? [Y/n] " a || die "Cancelled."
   [[ -z "$a" || "$a" == [yY]* ]] || die "Cancelled."
+  # removals get their own, default-no question
+  gone=("${REMOVE[@]}" "${SKILLS_REMOVE[@]/#/skill:}" "${PLUGINS_REMOVE[@]/#/plugin:}" "${MARKETS_REMOVE[@]/#/marketplace:}")
+  if [[ ${#gone[@]} -gt 0 ]]; then
+    read -rp "Remove ${gone[*]}? This deletes them as listed above. [y/N] " a || die "Cancelled."
+    if [[ "$a" != [yY]* ]]; then
+      warn "keeping them: nothing will be removed"
+      REMOVE=(); SKILLS_REMOVE=(); PLUGINS_REMOVE=(); MARKETS_REMOVE=()
+    fi
+    [[ ${#PLAN[@]} -gt 0 || ${#REMOVE[@]} -gt 0 ]] || { echo "Nothing left to do."; exit 0; }
+  fi
 fi
 
 # ───────────────────────────── pre-flight ──────────────────────────────
@@ -821,51 +1039,57 @@ do_notchnux() {
   echo "    sudo sh ~/.local/share/gnome-shell/extensions/$NOTCHNUX_UUID/src/tools/vpn-setup.sh"
 }
 
-do_qol() {
-  log "Installing CLI quality-of-life pack (apt)"
-  apt_update
-  sudo apt-get install -y -qq \
-    jq ripgrep fd-find fzf bat tree htop tmux zoxide
+# apt_tool <id>: install the Ubuntu package behind a CLI tool
+apt_tool() {
+  if pkgs_ok "${APT_PKG[$1]}"; then skip "$1"; return; fi
+  log "Installing $1 (apt ${APT_PKG[$1]})"; apt_update; sudo apt-get install -y -qq "${APT_PKG[$1]}"
+}
+do_ripgrep() { apt_tool ripgrep; }
+do_fzf()     { apt_tool fzf; }
+do_tmux()    { apt_tool tmux; }
+do_zoxide()  { apt_tool zoxide; }
+do_tree()    { apt_tool tree; }
+do_htop()    { apt_tool htop; }
+# Ubuntu ships fd as `fdfind` and bat as `batcat`: add the usual names
+do_fd()  { apt_tool fd;  [[ -e "$HOME/.local/bin/fd"  ]] || ln -sf "$(command -v fdfind)" "$HOME/.local/bin/fd"; }
+do_bat() { apt_tool bat; [[ -e "$HOME/.local/bin/bat" ]] || ln -sf "$(command -v batcat)" "$HOME/.local/bin/bat"; }
 
-  # Ubuntu ships fd as `fdfind` and bat as `batcat` — provide expected names
-  [[ -e "$HOME/.local/bin/fd"  ]] || ln -sf "$(command -v fdfind)" "$HOME/.local/bin/fd"
-  [[ -e "$HOME/.local/bin/bat" ]] || ln -sf "$(command -v batcat)" "$HOME/.local/bin/bat"
+# eza — upstream apt repo (not in Ubuntu main)
+do_eza() {
+  if has eza; then skip eza; return; fi
+  log "Installing eza"
+  sudo install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://raw.githubusercontent.com/eza-community/eza/main/deb.asc \
+    | sudo gpg --yes --dearmor -o /etc/apt/keyrings/gierens.gpg
+  echo "deb [signed-by=/etc/apt/keyrings/gierens.gpg] http://deb.gierens.de stable main" \
+    | sudo tee /etc/apt/sources.list.d/gierens.list >/dev/null
+  sudo chmod 644 /etc/apt/keyrings/gierens.gpg /etc/apt/sources.list.d/gierens.list
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq eza
+}
 
-  # eza — upstream apt repo (not in Ubuntu main)
-  if ! has eza; then
-    log "Installing eza"
-    sudo install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://raw.githubusercontent.com/eza-community/eza/main/deb.asc \
-      | sudo gpg --yes --dearmor -o /etc/apt/keyrings/gierens.gpg
-    echo "deb [signed-by=/etc/apt/keyrings/gierens.gpg] http://deb.gierens.de stable main" \
-      | sudo tee /etc/apt/sources.list.d/gierens.list >/dev/null
-    sudo chmod 644 /etc/apt/keyrings/gierens.gpg /etc/apt/sources.list.d/gierens.list
-    sudo apt-get update -qq
-    sudo apt-get install -y -qq eza
-  fi
+# yq — single binary (YQ_VERSION)
+do_yq() {
+  if has yq; then skip yq; return; fi
+  log "Installing yq $YQ_VERSION"
+  local yq_url="https://github.com/mikefarah/yq/releases/latest/download/yq_linux_${ARCH}"
+  [[ "$YQ_VERSION" == latest ]] || yq_url="https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_${ARCH}"
+  curl -fsSL "$yq_url" -o "$HOME/.local/bin/yq"
+  chmod +x "$HOME/.local/bin/yq"
+}
 
-  # yq — single binary
-  if ! has yq; then
-    log "Installing yq"
-    local yq_url="https://github.com/mikefarah/yq/releases/latest/download/yq_linux_${ARCH}"
-    [[ "$YQ_VERSION" == latest ]] || yq_url="https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_${ARCH}"
-    curl -fsSL "$yq_url" \
-      -o "$HOME/.local/bin/yq"
-    chmod +x "$HOME/.local/bin/yq"
-  fi
-
-  # lazygit — release binary from GitHub (LAZYGIT_VERSION)
-  if ! has lazygit; then
-    log "Installing lazygit"
-    local LG_VERSION LG_ARCH tmp
-    LG_VERSION="$(pinned LAZYGIT_VERSION gh_latest jesseduffield/lazygit)"
-    LG_ARCH="$UNAME_ARCH"; [[ "$LG_ARCH" == "aarch64" ]] && LG_ARCH="arm64"
-    tmp="$(mktemp -d)"
-    curl -fsSL "https://github.com/jesseduffield/lazygit/releases/download/v${LG_VERSION}/lazygit_${LG_VERSION}_Linux_${LG_ARCH}.tar.gz" \
-      | tar -xz -C "$tmp" lazygit
-    install -m 0755 "$tmp/lazygit" "$HOME/.local/bin/lazygit"
-    rm -rf "$tmp"
-  fi
+# lazygit — release binary from GitHub (LAZYGIT_VERSION)
+do_lazygit() {
+  if has lazygit; then skip lazygit; return; fi
+  local LG_VERSION LG_ARCH tmp
+  LG_VERSION="$(pinned LAZYGIT_VERSION gh_latest jesseduffield/lazygit)"
+  log "Installing lazygit $LG_VERSION"
+  LG_ARCH="$UNAME_ARCH"; [[ "$LG_ARCH" == "aarch64" ]] && LG_ARCH="arm64"
+  tmp="$(mktemp -d)"
+  curl -fsSL "https://github.com/jesseduffield/lazygit/releases/download/v${LG_VERSION}/lazygit_${LG_VERSION}_Linux_${LG_ARCH}.tar.gz" \
+    | tar -xz -C "$tmp" lazygit
+  install -m 0755 "$tmp/lazygit" "$HOME/.local/bin/lazygit"
+  rm -rf "$tmp"
 }
 
 do_go() {
@@ -1053,6 +1277,56 @@ do_openwiki() {
   else warn "Claude Code missing: later run  openwiki integrations install claude"; fi
 }
 
+# ──────────────────────────── uninstallers ─────────────────────────────
+# un_<id> removes what do_<id> installed (the "Undo" in lib/explain.sh). A component with no un_
+# function can't be removed from the menus (base and gh: everything else needs them).
+# Data you made is left alone: Docker images, ~/go, conda envs' projects, the NotchNux clone.
+apt_remove() { log "Removing $*"; sudo apt-get remove -y -qq "$@"; }
+rm_list()    { sudo rm -f "/etc/apt/sources.list.d/$1.list" "/etc/apt/keyrings/$2"; }
+
+un_ripgrep() { apt_remove ripgrep; }
+un_fzf()     { apt_remove fzf; }
+un_tmux()    { apt_remove tmux; }
+un_zoxide()  { apt_remove zoxide; }
+un_tree()    { apt_remove tree; }
+un_htop()    { apt_remove htop; }
+un_fd()      { apt_remove fd-find; rm -f "$HOME/.local/bin/fd"; }
+un_bat()     { apt_remove bat; rm -f "$HOME/.local/bin/bat"; }
+un_eza()     { apt_remove eza; rm_list gierens gierens.gpg; }
+un_yq()      { log "Removing yq"; rm -f "$HOME/.local/bin/yq"; }
+un_lazygit() { log "Removing lazygit"; rm -f "$HOME/.local/bin/lazygit"; }
+un_rclone()  { apt_remove rclone; }
+un_openfortivpn() { apt_remove openfortivpn; }
+un_tailscale() { sudo tailscale logout >/dev/null 2>&1 || true; apt_remove tailscale; sudo rm -f /etc/apt/sources.list.d/tailscale.list; }
+un_glab()    { apt_remove glab; }
+un_dbx()     { apt_remove dbx; }
+un_warp()    { apt_remove warp-terminal; rm_list warpdotdev warpdotdev.gpg; }
+un_vscode()  { apt_remove code; rm_list vscode packages.microsoft.gpg; }
+un_docker()  {
+  apt_remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  rm_list docker docker.gpg
+  sudo gpasswd -d "$USER" docker >/dev/null 2>&1 || true
+  echo "  images and volumes stay in /var/lib/docker (sudo rm -rf it to free the space)"
+}
+un_go()      { log "Removing Go"; rm -rf "$HOME/.local/go"; echo "  ~/go (your go install binaries and module cache) is left in place"; }
+un_node()    { log "Removing nvm, every Node version and their global npm packages"; rm -rf "$HOME/.nvm"; }
+un_conda()   {
+  log "Removing Miniconda and its environments"
+  [[ -x "$HOME/miniconda3/bin/conda" ]] && "$HOME/miniconda3/bin/conda" init --reverse bash >/dev/null 2>&1 || true
+  rm -rf "$HOME/miniconda3"
+}
+un_uv()      { log "Removing uv"; rm -f "$HOME/.local/bin/uv" "$HOME/.local/bin/uvx"; rm -rf "$HOME/.cache/uv"; echo "  tools installed with uv (in ~/.local/share/uv) keep working"; }
+un_astro()   { log "Removing Astronomer CLI"; rm -f "$HOME/.local/bin/astro"; }
+un_notchnux() {
+  log "Removing NotchNux"
+  has gnome-extensions && gnome-extensions uninstall "$NOTCHNUX_UUID" 2>/dev/null || rm -rf "$HOME/.local/share/gnome-shell/extensions/$NOTCHNUX_UUID"
+  echo "  the clone in $NOTCHNUX_DIR is left in place"
+}
+un_claude()  { log "Removing Claude Code"; rm -f "$HOME/.local/bin/claude"; rm -rf "$HOME/.local/share/claude"; }
+un_opencode() { log "Removing opencode"; rm -rf "$HOME/.opencode"; }
+un_aider()   { log "Removing Aider"; "$HOME/.local/bin/uv" tool uninstall aider-chat 2>/dev/null || uv tool uninstall aider-chat; }
+un_openwiki() { log "Removing OpenWiki"; load_nvm; npm uninstall -g openwiki; }
+
 # ─────────────────────────── config steps ──────────────────────────────
 # skills come from the claude-skills step, so you can pick them
 do_restore-files() {
@@ -1136,8 +1410,9 @@ do_tailscale-login() {
 }
 
 do_claude-skills() {
-  log "Claude Code skills (${#SKILLS_PICK[@]})"
+  log "Claude Code skills: ${#SKILLS_PICK[@]} to install or update, ${#SKILLS_REMOVE[@]} to remove"
   local x
+  for x in "${SKILLS_REMOVE[@]}"; do rm -rf "$HOME/.claude/skills/$x"; ok "removed $x"; done
   for x in "${SKILLS_PICK[@]}"; do
     mkdir -p "$HOME/.claude/skills/$x"
     cp -r "$CLAUDE_DIR/skills/$x/." "$HOME/.claude/skills/$x/"
@@ -1158,6 +1433,12 @@ do_claude-plugins() {
   done
   for p in "${PLUGINS_PICK[@]}"; do
     claude plugin install "$p" || warn "plugin $p failed (retry inside claude: /plugin install $p)"
+  done
+  for p in "${PLUGINS_REMOVE[@]}"; do
+    claude plugin uninstall "$p" || warn "plugin $p: uninstall failed (inside claude: /plugin uninstall $p)"
+  done
+  for name in "${MARKETS_REMOVE[@]}"; do
+    claude plugin marketplace remove "$name" || warn "marketplace $name: remove failed"
   done
 }
 
@@ -1263,6 +1544,7 @@ on_exit() {
   if [[ $rc -ne 0 && -n "$CURRENT" ]]; then
     printf '\n\033[1;31m✗ %s failed.\033[0m Done before it: %s\n' "$CURRENT" "${DONE[*]:-nothing}" >&2
     if [[ $CURRENT == gh-login ]]; then printf '  Run  gh auth login  then re-run the same command.\n' >&2
+    elif [[ $CURRENT == remove:* ]]; then printf '  Fix it, then re-run: ./setup-dev.sh --uninstall %s\n' "${CURRENT#remove:}" >&2
     else printf '  Fix it, then re-run: ./setup-dev.sh --only %s\n' "$CURRENT" >&2; fi
   fi
 }
@@ -1271,7 +1553,13 @@ run_comp() { CURRENT=$1; "do_$1"; DONE+=("$1"); CURRENT=""; }
 # The bashrc block goes in after restore-files (which may replace ~/.bashrc) and before the
 # vault/login/repo steps, so a failure there still leaves a working shell.
 SHELL_DONE=0
-inplan gh || { CURRENT=gh-login; gh_login; CURRENT=""; }
+# Removals first, in reverse install order (so a tool goes before what it was installed with)
+for ((i=${#IDS[@]}-1; i>=0; i--)); do
+  id=${IDS[$i]}
+  [[ " ${REMOVE[*]} " == *" $id "* ]] || continue
+  CURRENT="remove:$id"; "un_$id"; DONE+=("removed $id"); CURRENT=""
+done
+[[ ${#PLAN[@]} -eq 0 ]] || inplan gh || { CURRENT=gh-login; gh_login; CURRENT=""; }
 for id in "${PLAN[@]}"; do
   case "$id" in
     vault-*|*-login|claude-*|restore-repos)
@@ -1282,14 +1570,14 @@ for id in "${PLAN[@]}"; do
 done
 if [[ $SHELL_DONE == 0 ]]; then CURRENT=bashrc; shell_block; CURRENT=""; fi
 
-record_versions "${PLAN[@]}"
+record_versions "${PLAN[@]}" ${REMOVE[@]/#/removed:}
 
 # ──────────────────────────────── Done ─────────────────────────────────
 ran() { [[ " ${PLAN[*]} " == *" $1 "* ]]; }
 cat <<EOF
 
 ═══════════════════════════════════════════════════════════════
-  ✓ dev-setup done: ${PLAN[*]}
+  ✓ dev-setup done: ${PLAN[*]:-}${PLAN[*]:+${REMOVE[*]:+ · }}${REMOVE[*]:+removed: ${REMOVE[*]}}
 ═══════════════════════════════════════════════════════════════
 
 Next steps:
