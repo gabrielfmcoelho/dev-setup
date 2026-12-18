@@ -262,6 +262,14 @@ NotchNux, a macOS-style notch and dashboard for GNOME Shell. Clones NOTCHNUX_REP
 - **Undo:** gnome-extensions uninstall notchnux@adityasah.programs; rm -rf the clone.
 - **Sudo:** yes · **Kind:** tool
 
+### `obsidian`: Obsidian Markdown knowledge base (.deb, registers obsidian:// URIs)
+
+Obsidian (OBSIDIAN_VERSION, official .deb from obsidianmd/obsidian-releases) — registers obsidian:// URIs natively for NotchNux and dev-kb.
+
+- **Where:** /usr/bin/obsidian (apt package obsidian); user data in ~/.config/obsidian.
+- **Undo:** sudo apt remove obsidian.
+- **Sudo:** yes · **Kind:** tool
+
 ## AI coding
 
 ### `claude`: Claude Code

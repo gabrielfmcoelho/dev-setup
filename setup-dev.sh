@@ -123,6 +123,7 @@ COMPONENTS=(
   "warp|1|tool|desktop|Warp terminal (Warp apt repo)"
   "dbx|1|tool|data|DBX database client (MySQL, Postgres, Redis, Mongo...)"
   "notchnux|1|tool|desktop|NotchNux: macOS-style notch and dashboard for GNOME Shell"
+  "obsidian|1|tool|desktop|Obsidian Markdown knowledge base (.deb, registers obsidian:// URIs)"
   "claude|0|tool|ai|Claude Code"
   "opencode|0|tool|ai|opencode"
   "aider|0|tool|ai|Aider (via uv tool, pulls in uv)"
@@ -181,6 +182,7 @@ installed_claude()       { has claude; }
 installed_opencode()     { has opencode || [[ -x "$HOME/.opencode/bin/opencode" ]]; }
 installed_aider()        { has aider; }
 installed_openwiki()     { has openwiki || compgen -G "$HOME/.nvm/versions/node/*/bin/openwiki" >/dev/null; }
+installed_obsidian()     { pkgs_ok obsidian || has obsidian; }
 installed_agy()          { has agy || [[ -x "$HOME/.local/bin/agy" ]]; }
 installed_qmd()          { has qmd || compgen -G "$HOME/.nvm/versions/node/*/bin/qmd" >/dev/null; }
 
@@ -1029,6 +1031,18 @@ do_dbx() {
   install_deb "$url"
 }
 
+# Obsidian — official .deb from GitHub releases (registers obsidian:// URIs natively)
+do_obsidian() {
+  if pkgs_ok obsidian; then skip obsidian; return; fi
+  local url rel="latest"
+  [[ "$OBSIDIAN_VERSION" == latest ]] || rel="tags/v$OBSIDIAN_VERSION"
+  log "Installing Obsidian $OBSIDIAN_VERSION (.deb from github.com/obsidianmd/obsidian-releases)"
+  url="$(curl -fsSL "https://api.github.com/repos/obsidianmd/obsidian-releases/releases/$rel" \
+    | jq -r --arg a "_${ARCH}.deb" '.assets[] | select(.name | endswith($a)) | .browser_download_url' | head -n1)"
+  [[ -n "$url" ]] || die "no Obsidian .deb for $ARCH in release $OBSIDIAN_VERSION"
+  install_deb "$url"
+}
+
 # NotchNux — GNOME Shell extension. NOTCHNUX_REPO (default upstream) is cloned into NOTCHNUX_DIR;
 # when it is a fork, NOTCHNUX_UPSTREAM becomes "origin" and the fork the remote "fork".
 do_notchnux() {
@@ -1398,6 +1412,7 @@ un_openfortivpn() { apt_remove openfortivpn; }
 un_tailscale() { sudo tailscale logout >/dev/null 2>&1 || true; apt_remove tailscale; sudo rm -f /etc/apt/sources.list.d/tailscale.list; }
 un_glab()    { apt_remove glab; }
 un_dbx()     { apt_remove dbx; }
+un_obsidian() { apt_remove obsidian; }
 un_warp()    { apt_remove warp-terminal; rm_list warpdotdev warpdotdev.gpg; }
 un_vscode()  { apt_remove code; rm_list vscode packages.microsoft.gpg; }
 un_docker()  {

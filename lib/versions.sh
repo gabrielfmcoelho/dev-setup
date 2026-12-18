@@ -39,6 +39,7 @@ installed_version() {
     vscode)       ver code --version ;;
     warp)         deb_ver warp-terminal ;;
     dbx)          deb_ver dbx ;;
+    obsidian)     deb_ver obsidian ;;
     notchnux)     installed_notchnux && echo "commit $(git -C "$NOTCHNUX_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')" ;;
     claude)       ver claude --version ;;
     opencode)     ver "$HOME/.opencode/bin/opencode" --version || ver opencode --version ;;
@@ -56,7 +57,7 @@ installed_version() {
 pin_var() {
   case $1 in
     go) echo GO_VERSION ;; node) echo NODE_VERSION ;; uv) echo UV_VERSION ;; conda) echo MINICONDA_VERSION ;;
-    glab) echo GLAB_VERSION ;; astro) echo ASTRO_VERSION ;; dbx) echo DBX_VERSION ;; opencode) echo OPENCODE_VERSION ;;
+    glab) echo GLAB_VERSION ;; astro) echo ASTRO_VERSION ;; dbx) echo DBX_VERSION ;; obsidian) echo OBSIDIAN_VERSION ;; opencode) echo OPENCODE_VERSION ;;
     aider) echo AIDER_VERSION ;; openwiki) echo OPENWIKI_VERSION ;; qmd) echo QMD_VERSION ;; agy) echo AGY_VERSION ;; claude) echo CLAUDE_VERSION ;;
     yq) echo YQ_VERSION ;; lazygit) echo LAZYGIT_VERSION ;; swap) echo SWAP_SIZE ;;
   esac

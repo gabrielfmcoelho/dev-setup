@@ -27,9 +27,11 @@ declare -A NEW=(
   [GLAB_VERSION]="$(glab_latest)"
   [ASTRO_VERSION]="$(gh_latest astronomer/astro-cli)"
   [DBX_VERSION]="$(gh_latest t8y2/dbx)"
+  [OBSIDIAN_VERSION]="$(gh_latest obsidianmd/obsidian-releases)"
   [OPENCODE_VERSION]="$(gh_latest anomalyco/opencode)"
   [AIDER_VERSION]="$(pypi aider-chat)"
   [OPENWIKI_VERSION]="$(npm_latest openwiki)"
+  [QMD_VERSION]="$(npm_latest @tobilu/qmd)"
 )
 
 changed=0
