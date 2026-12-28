@@ -1,4 +1,5 @@
-# CI: static checks on every push, then a real install in clean Ubuntu containers.
+# CI (switched off on GitHub: scripts/check.sh is what you run, and what the checks job runs).
+# Static checks on every push, then a real install in clean Ubuntu containers.
 # The install job proves three things: the pinned versions in versions.env install, a second run
 # changes nothing (idempotency), and the example profile restores.
 name: ci
@@ -19,29 +20,8 @@ jobs:
         with:
           fetch-depth: 0   # the secret scan reads every commit
 
-      - name: Syntax
-        run: bash -n setup-dev.sh lib/*.sh scripts/*.sh devtips versions.env
-
-      - name: shellcheck (errors block the build)
-        run: shellcheck -S error -x setup-dev.sh lib/*.sh scripts/*.sh devtips
-
-      - name: shellcheck (warnings, reported only)
-        continue-on-error: true
-        run: shellcheck -S warning -x setup-dev.sh lib/*.sh scripts/*.sh devtips
-
-      - name: docs/components.md matches the script
-        run: ./setup-dev.sh --docs | diff -u docs/components.md -
-
-      - name: Secret scan (whole history)
-        run: python3 scripts/secretscan.py . history
-
-      - name: Plans (dry runs, no install)
-        run: |
-          ./setup-dev.sh --no-profile --list
-          ./setup-dev.sh --no-profile --bootstrap --dry-run
-          ./setup-dev.sh --profile profiles/example --bootstrap --dry-run
-          ./setup-dev.sh --explain all > /dev/null
-          ./setup-dev.sh --versions
+      - name: Static checks, dry-run plans, restore and export tests (the same script you run locally)
+        run: scripts/check.sh
 
   install:
     needs: checks

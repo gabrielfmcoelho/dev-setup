@@ -154,17 +154,23 @@ Claude Code updates itself.
 - **Change one:** set it in your profile's `profile.conf` (`GO_VERSION=1.26.0`), or for a single run in the
   environment. `latest` means the newest at install time.
 - **Move them all forward:** `scripts/bump-versions.sh` rewrites `versions.env` with today's newest releases
-  (`DRY=1` to preview). CI installs the new pins before you merge.
+  (`DRY=1` to preview). `scripts/check.sh --install` installs the new pins: run it before you merge.
 
-## Tests
+## Checking your changes
 
-[GitHub Actions](.github/workflows/ci.yml) runs on every push:
+The GitHub workflow is switched off, so the checks run on your machine, from one script:
 
-- **Checks:** bash syntax, shellcheck, `docs/components.md` in sync with the script, a secret scan of the whole
-  history, and dry-run plans with no profile and with the example profile.
-- **Real install** in clean Ubuntu 24.04 and 26.04 containers (x86_64) and 24.04 on arm64. It installs every
-  command-line tool, checks each installed version matches `versions.env`, runs again to prove nothing reinstalls,
-  and restores the example profile.
+- **Before a commit:** `scripts/check.sh` (under a minute, installs nothing). Bash syntax, shellcheck (from its
+  container image when it isn't installed), `docs/components.md` in sync with the script, a secret scan of the
+  whole history, dry-run plans with no profile and with the example profile, and `lib/restore.sh` and
+  `lib/export.sh` against a temp home.
+- **Before a release, or after touching `setup-dev.sh`:** `scripts/check.sh --install` (needs Docker, takes a
+  while and downloads a lot). In a clean Ubuntu 24.04 container it installs every command-line tool, checks each
+  installed version matches `versions.env`, runs again to prove nothing reinstalls, uninstalls, and restores the
+  example profile. `IMAGES="ubuntu:24.04 ubuntu:26.04"` tests more than one release. No GitHub token goes into the
+  container, so `gh auth login` is the one step it doesn't perform.
+
+Each check prints one `PASS` or `FAIL` line, and the script exits non-zero when a blocking one failed.
 
 ## Safety
 
@@ -203,7 +209,8 @@ Claude Code updates itself.
 | `versions.env` | Pinned version of every download-installed tool |
 | `lib/versions.sh` | Reads installed versions (`--versions`, the install record) |
 | `scripts/bump-versions.sh` | Moves every pin to the newest release |
-| `.github/workflows/ci.yml` | The checks and container installs above |
+| `scripts/check.sh` | The checks above: static by default, `--install` for the container install |
+| `.github/workflows/ci.yml` | Runs `scripts/check.sh` on GitHub Actions (switched off) |
 | `scripts/resize-swap.sh` | `sudo ./resize-swap.sh 16G [swappiness] [priority]`: safely create/resize `/swap.img` and recover leftover `/swap.img.new` |
 | `scripts/remove-nvidia.sh` | `sudo ./remove-nvidia.sh [--dry-run] [-y]`: purge unused NVIDIA driver packages on AMD/Intel-only machines |
 | `scripts/configure-brave-memory-saver.sh` | `sudo ./configure-brave-memory-saver.sh [--mode moderate\|balanced\|maximum] [--recommended] [--uninstall]`: enable Brave Memory Saver policy |
