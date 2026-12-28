@@ -970,6 +970,7 @@ load_nvm() { export NVM_DIR="$HOME/.nvm"; set +u; . "$NVM_DIR/nvm.sh"; set -u; }
 
 # ─────────────────────────────── installers ────────────────────────────
 do_base() {
+  if installed_base; then skip base; return; fi
   log "Installing base apt packages"
   apt_update
   sudo apt-get install -y -qq \
