@@ -84,8 +84,8 @@ bash -n setup-dev.sh
 ./setup-dev.sh --versions               # shows it, next to its pin
 ```
 
-CI runs the same install in clean containers: add the id to `TOOLS` in `.github/workflows/ci.yml` if it's a
-command-line tool that works without a desktop or services.
+`scripts/check.sh --install` runs the same install in a clean container: add the id to `TOOLS` in
+`scripts/check.sh` if it's a command-line tool that works without a desktop or services.
 
 If the tool has daily commands worth remembering, add a section to [daily-use.md](daily-use.md) and a few tips to
 the `TIPS` block in `devtips`.

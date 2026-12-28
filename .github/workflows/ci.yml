@@ -1,4 +1,5 @@
-# CI: static checks on every push, then a real install in clean Ubuntu containers.
+# CI (switched off on GitHub: scripts/check.sh is what you run, and what the checks job runs).
+# Static checks on every push, then a real install in clean Ubuntu containers.
 # The install job proves three things: the pinned versions in versions.env install, a second run
 # changes nothing (idempotency), and the example profile restores.
 name: ci
@@ -19,29 +20,8 @@ jobs:
         with:
           fetch-depth: 0   # the secret scan reads every commit
 
-      - name: Syntax
-        run: bash -n setup-dev.sh lib/*.sh scripts/*.sh devtips versions.env
-
-      - name: shellcheck (errors block the build)
-        run: shellcheck -S error -x setup-dev.sh lib/*.sh scripts/*.sh devtips
-
-      - name: shellcheck (warnings, reported only)
-        continue-on-error: true
-        run: shellcheck -S warning -x setup-dev.sh lib/*.sh scripts/*.sh devtips
-
-      - name: docs/components.md matches the script
-        run: ./setup-dev.sh --docs | diff -u docs/components.md -
-
-      - name: Secret scan (whole history)
-        run: python3 scripts/secretscan.py . history
-
-      - name: Plans (dry runs, no install)
-        run: |
-          ./setup-dev.sh --no-profile --list
-          ./setup-dev.sh --no-profile --bootstrap --dry-run
-          ./setup-dev.sh --profile profiles/example --bootstrap --dry-run
-          ./setup-dev.sh --explain all > /dev/null
-          ./setup-dev.sh --versions
+      - name: Static checks, dry-run plans, restore and export tests (the same script you run locally)
+        run: scripts/check.sh
 
   install:
     needs: checks
@@ -53,61 +33,9 @@ jobs:
           - { runner: ubuntu-24.04,     image: "ubuntu:26.04" }
           - { runner: ubuntu-24.04-arm, image: "ubuntu:24.04" }
     runs-on: ${{ matrix.runner }}
-    container: ${{ matrix.image }}
-    env:
-      # Satisfies the required `gh auth login` without a browser
-      GH_TOKEN: ${{ github.token }}
-      # Command-line tools only: desktop apps and services (docker, tailscale) need a real machine
-      TOOLS: base,gh,ripgrep,fd,fzf,bat,eza,yq,lazygit,tmux,zoxide,tree,htop,rclone,openfortivpn,go,node,conda,uv,glab,astro,claude,opencode,aider,openwiki
     steps:
-      - name: A normal user with sudo (the script refuses to run as root)
-        run: |
-          apt-get update -qq && apt-get install -y -qq sudo git curl ca-certificates python3 >/dev/null
-          useradd -m -s /bin/bash dev
-          echo 'dev ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/dev
-
       - uses: actions/checkout@v4
 
-      - name: Hand the checkout to that user
-        run: chown -R dev:dev "$GITHUB_WORKSPACE"
-
-      - name: Install the tools
-        run: sudo -u dev -H --preserve-env=GH_TOKEN,TOOLS bash -c './setup-dev.sh --no-profile --only "$TOOLS"'
-
-      - name: Installed versions match versions.env
-        run: |
-          set -a; . ./versions.env; set +a
-          rec=/home/dev/.local/share/dev-setup/installed.tsv
-          cat "$rec"
-          fail=0
-          for pair in go:GO_VERSION uv:UV_VERSION glab:GLAB_VERSION astro:ASTRO_VERSION opencode:OPENCODE_VERSION \
-                      aider:AIDER_VERSION openwiki:OPENWIKI_VERSION node:NODE_VERSION; do
-            id=${pair%%:*}; var=${pair#*:}; want=${!var}
-            got=$(awk -F'\t' -v i="$id" '$1==i {print $2}' "$rec")
-            [[ "$got" == *"$want"* ]] && echo "ok   $id $want" || { echo "FAIL $id: want $want, got '${got}'"; fail=1; }
-          done
-          exit $fail
-        shell: bash
-
-      - name: A second run installs nothing
-        run: |
-          out=$(sudo -u dev -H --preserve-env=GH_TOKEN,TOOLS bash -c './setup-dev.sh --no-profile --only "$TOOLS"' 2>&1)
-          echo "$out"
-          if grep -E 'Installing' <<<"$out"; then echo "FAIL: the second run installed something"; exit 1; fi
-        shell: bash
-
-      - name: Uninstall removes what install added
-        run: |
-          sudo -u dev -H --preserve-env=GH_TOKEN bash -c './setup-dev.sh --no-profile --uninstall yq,lazygit,tree'
-          sudo -u dev -H bash -c '! test -e ~/.local/bin/yq && ! test -e ~/.local/bin/lazygit' && ! dpkg -s tree >/dev/null 2>&1
-        shell: bash
-
-      - name: Restore the example profile
-        run: |
-          sudo -u dev -H --preserve-env=GH_TOKEN bash -c \
-            './setup-dev.sh --profile profiles/example --only restore-files,restore-packages,claude-skills,restore-repos --packages all'
-          test -f /home/dev/.gitconfig
-          test -f /home/dev/.claude/skills/hello-profile/SKILL.md
-          test -d /home/dev/Projects/tools/dev-setup/.git
-          sudo -u dev -H bash -c 'command -v shellcheck && ~/.local/bin/uv tool list | grep -q ruff'
-        shell: bash
+      # No GitHub token goes into the container: see c_gh in scripts/check.sh
+      - name: Real install in a clean container (the same script you run locally)
+        run: IMAGES="${{ matrix.image }}" scripts/check.sh --install

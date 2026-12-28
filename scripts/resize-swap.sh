@@ -140,7 +140,7 @@ fi
 OPTS="sw"
 [[ -n "$PRIORITY" ]] && OPTS="sw,pri=$PRIORITY"
 
-if ! grep -q "^$SWAPFILE[[:space:]]" /etc/fstab; then
+if ! grep -q "^${SWAPFILE}[[:space:]]" /etc/fstab; then
   echo "$SWAPFILE none swap $OPTS 0 0" >> /etc/fstab
   log "added $SWAPFILE ($OPTS) to /etc/fstab (it comes back after a reboot)"
 elif [[ -n "$PRIORITY" ]] && ! awk -v f="$SWAPFILE" -v p="pri=$PRIORITY" '$1 == f && $4 ~ "(^|,)" p "(,|$)" {found=1} END {exit !found}' /etc/fstab; then
