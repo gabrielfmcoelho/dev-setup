@@ -30,6 +30,13 @@ rm -rf claude/memory claude/installed_plugins.json claude/known_marketplaces.jso
 # ponytail: -L copies symlinked skills as files; "synced" comes back from the account on its own
 rsync -aL --delete --exclude synced --exclude .trash --exclude __pycache__ ~/.claude/skills/ claude/skills/
 
+# systemd user units, dev-kb settings, Antigravity plugin files. Those folders also hold other tools'
+# files, so only what the profile already tracks is refreshed: copy a new file into the profile once.
+# rsync -L, not cp: the home file may be a symlink into this profile ("are the same file").
+[ -d system/systemd-user ] && rsync -aL --ignore-missing-args --files-from=<(ls system/systemd-user) ~/.config/systemd/user/ system/systemd-user/
+[ -e ~/.config/dev-kb/config.env ] && rsync -aL ~/.config/dev-kb/config.env system/dev-kb-config.env
+[ -d antigravity ] && rsync -aL --ignore-missing-args --files-from=<(cd antigravity && find . -type f) ~/.gemini/config/ antigravity/
+
 # VS Code (API keys blanked; the real ones are in the encrypted secrets file)
 sed -E 's/("apiKey"[[:space:]]*:[[:space:]]*")[^"]*"/\1<in the secrets vault>"/' ~/.config/Code/User/settings.json > vscode/settings.json
 rsync -a --delete ~/.config/Code/User/snippets/ vscode/snippets/

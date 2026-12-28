@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Restore a profile's snapshot on this machine (setup-dev.sh calls it; you can too).
 # The profile is DEV_SETUP_PROFILE or the one setup-dev.sh remembered (see lib/profile.sh).
-#   ./restore.sh files      shell, git, ssh config, scripts, Claude, VS Code settings, texmf, GNOME (no sudo)
+#   ./restore.sh files      shell, git, ssh, scripts, Claude, systemd user units, dev-kb config, Antigravity, VS Code, texmf, GNOME (no sudo)
 #   ./restore.sh packages   apt, snap, uv tools, npm globals, conda envs                        (sudo)
 #   ./restore.sh system     extra /etc/hosts lines (system/hosts-extra)                          (sudo)
 #   ./restore.sh repos      clone every repo of repos.tsv into PROJECTS_DIR (gh auth, VPN if needed)
@@ -9,7 +9,7 @@
 # Existing files are never overwritten silently: a different file is kept as <name>.bak-restore.
 # DRY=1 ./restore.sh <step> prints the sudo/network commands instead of running them.
 # RESTORE_PARTS="shell git ..." limits files/packages to those parts (default: all of them):
-#   files:    shell git ssh scripts claude vscode gnome texmf datagrip
+#   files:    shell git ssh scripts claude systemd kb antigravity vscode gnome texmf datagrip
 #   packages: apt snap uv npm conda
 set -uo pipefail
 . "$(dirname "$0")/profile.sh"
@@ -77,6 +77,22 @@ files() {
         # RESTORE_SKILLS=0: skip the skills (../setup-dev.sh copies only the ones you pick)
         if [ "${RESTORE_SKILLS:-1}" = 1 ] && [ -d "$D/claude/skills" ]; then
             mkdir -p "$HOME/.claude/skills" && cp -r "$D/claude/skills/." "$HOME/.claude/skills/" && echo "  $HOME/.claude/skills/ ($(ls "$D/claude/skills" | wc -l) skills)"
+        fi
+    fi
+    if want systemd && [ -d "$D/system/systemd-user" ]; then
+        for f in "$D"/system/systemd-user/*; do put "$f" "$HOME/.config/systemd/user/$(basename "$f")"; done
+        # systemd only learns the units: enabling and starting them stays with you
+        systemctl --user show-environment >/dev/null 2>&1 && run systemctl --user daemon-reload
+    fi
+    if want kb && [ -e "$D/system/dev-kb-config.env" ]; then put "$D/system/dev-kb-config.env" "$HOME/.config/dev-kb/config.env"; fi
+    if want antigravity && [ -d "$D/antigravity" ]; then
+        while IFS= read -r f; do put "$D/antigravity/$f" "$HOME/.gemini/config/$f"; done < <(find "$D/antigravity" -type f -printf '%P\n' | sort)
+        # One instructions file for both agents: a plugin with no rules of its own reads ~/.claude/CLAUDE.md
+        if [ -e "$D/claude/CLAUDE.md" ]; then
+            for p in "$D"/antigravity/plugins/*/; do
+                f="$HOME/.gemini/config/plugins/$(basename "$p")/rules/AGENTS.md"
+                [ -d "$p" ] && [ ! -e "$f" ] && mkdir -p "$(dirname "$f")" && ln -sfn "$HOME/.claude/CLAUDE.md" "$f" && echo "  $f -> $HOME/.claude/CLAUDE.md"
+            done
         fi
     fi
     if want vscode && [ -d "$D/vscode" ]; then

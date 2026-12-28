@@ -324,7 +324,7 @@ QMD (QMD_VERSION, npm @tobilu/qmd) local-first hybrid Markdown search engine (BM
 
 ### `restore-files`: Profile dotfiles: shell, git, ssh, scripts, Claude, VS Code, GNOME... (you pick)
 
-Copies the profile's dotfiles into ~, part by part (you pick): shell rc files, git config and signers, ssh config, own scripts, Claude settings, VS Code settings and extensions, GNOME shortcuts, LaTeX tree, DataGrip sources.
+Copies the profile's dotfiles into ~, part by part (you pick): shell rc files, git config and signers, ssh config, own scripts, Claude settings, systemd user units (not enabled), dev-kb settings, Antigravity plugins, VS Code settings and extensions, GNOME shortcuts, LaTeX tree, DataGrip sources.
 
 - **Where:** Your home folder. A different existing file is kept as `<name>.bak-restore`.
 - **Undo:** Move a `<name>.bak-restore` file back over the restored one.
