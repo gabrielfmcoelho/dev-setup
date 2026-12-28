@@ -51,8 +51,9 @@ ensure_sudo() {
     log "Caching sudo credentials (you'll be prompted once)"
     sudo -v || die "sudo required"
   fi
-  # keep sudo alive while the script runs
-  ( while true; do sudo -n true; sleep 60; kill -0 "$$" 2>/dev/null || exit; done ) &
+  # keep sudo alive while the script runs (no output: its last sleep outlives the script, and would
+  # hold a pipe like `./setup-dev.sh | tee log` open for up to a minute)
+  ( while true; do sudo -n true; sleep 60; kill -0 "$$" 2>/dev/null || exit; done ) >/dev/null 2>&1 &
   SUDO_KEEPALIVE_PID=$!   # killed by on_exit
 }
 
