@@ -149,7 +149,9 @@ COMPONENTS=(
 installed_swap()         { [[ -n "$SWAP_SIZE" ]] && grep -q '^/swap.img ' /proc/swaps && [[ "$(stat -c %s /swap.img 2>/dev/null)" == "$(numfmt --from=iec "$SWAP_SIZE" 2>/dev/null)" ]]; }
 installed_zram()         { pkgs_ok systemd-zram-generator && [[ -f /etc/systemd/zram-generator.conf ]]; }
 installed_earlyoom()     { pkgs_ok earlyoom; }
-installed_base()         { pkgs_ok curl ca-certificates gnupg build-essential git unzip xz-utils rsync jq; }
+# One list for the check and the install, so base is skipped only when all of it is there
+BASE_PKGS=(curl ca-certificates gnupg lsb-release software-properties-common build-essential git unzip xz-utils rsync jq)
+installed_base()         { pkgs_ok "${BASE_PKGS[@]}"; }
 # CLI tools from Ubuntu's apt: id → package
 declare -A APT_PKG=([ripgrep]=ripgrep [fd]=fd-find [fzf]=fzf [bat]=bat [tmux]=tmux [zoxide]=zoxide [tree]=tree [htop]=htop)
 installed_ripgrep()      { pkgs_ok ripgrep; }
@@ -974,9 +976,7 @@ do_base() {
   if installed_base; then skip base; return; fi
   log "Installing base apt packages"
   apt_update
-  sudo apt-get install -y -qq \
-    curl ca-certificates gnupg lsb-release software-properties-common \
-    build-essential git unzip xz-utils rsync jq
+  sudo apt-get install -y -qq "${BASE_PKGS[@]}"
 }
 
 do_rclone() {
