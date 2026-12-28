@@ -44,8 +44,8 @@ installed_version() {
     claude)       ver claude --version ;;
     opencode)     ver "$HOME/.opencode/bin/opencode" --version || ver opencode --version ;;
     aider)        ver aider --version ;;
-    openwiki)     local b; b="$(compgen -G "$HOME/.nvm/versions/node/*/bin/openwiki" | head -n1)"
-                  [[ -n "$b" ]] && ver "$b" --version ;;
+    openwiki)     local b; b="$(compgen -G "$HOME/.nvm/versions/node/*/lib/node_modules/openwiki/package.json" | head -n1)"
+                  [[ -n "$b" ]] && ver grep -m1 '"version"' "$b" ;;   # the CLI has no --version
     qmd)          local q; q="$(compgen -G "$HOME/.nvm/versions/node/*/bin/qmd" | head -n1)"
                   [[ -n "$q" ]] && ver "$q" --version ;;
     agy)          ver "$HOME/.local/bin/agy" --version || ver agy --version ;;
