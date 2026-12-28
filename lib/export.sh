@@ -58,6 +58,8 @@ for p in "${DATAGRIP_PROJECTS[@]}"; do cp ~/DataGripProjects/"$p"/.idea/dataSour
 find "$PROJECTS_DIR" \( -name node_modules -o -name .venv \) -prune -o -name .git -print 2>/dev/null | sort | while read -r g; do
     r=${g%/.git}; p=${r#"$PROJECTS_DIR"/}
     printf '%s\n' "${REPOS_SKIP[@]}" | grep -qxF -- "$p" && continue
+    # a linked worktree (git worktree add) has its own git dir inside another repo's: nothing to clone
+    [ "$(git -C "$r" rev-parse --path-format=absolute --git-dir --git-common-dir | uniq | wc -l)" = 1 ] || continue
     git -C "$r" remote | sort | awk '$0=="origin"{print; next} {o=o $0 "\n"} END{printf "%s", o}' | while read -r n; do
         printf '%s\t%s\t%s\n' "$p" "$n" "$(git -C "$r" remote get-url "$n" | sed -E 's#https://[^@/]+@#https://#')"
     done
