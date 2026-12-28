@@ -1,0 +1,6 @@
+[Unit]
+Description=Example user unit from a dev-setup profile (runs true and exits)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/true
