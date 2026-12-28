@@ -33,7 +33,10 @@ git diff                                               # read it before committi
 
 `lib/export.sh` copies your dotfiles, `~/.ssh/config` (aliases only), VS Code settings (API keys blanked), GNOME
 shortcuts, Claude Code settings and skills, the package lists (apt, snap, uv, npm, conda) and every repo under
-`PROJECTS_DIR` into the profile. It never copies private keys or `.env` files: those go in the [vault](vault.md).
+`PROJECTS_DIR` into the profile, plus `~/.config/dev-kb/config.env` if there is one. Systemd user units and
+Antigravity plugin files are refreshed only if the profile already has them (copy a new one into
+`system/systemd-user/` or `antigravity/` once). It never copies private keys or project `.env` files: those go in
+the [vault](vault.md).
 
 Then push it somewhere private, and on a new machine use `--profile you/my-dev-profile`.
 
@@ -46,6 +49,9 @@ Then push it somewhere private, and on a new machine use `--profile you/my-dev-p
 | `ssh/config` | restore-files: ssh | Host aliases only. Keys come from the vault. |
 | `local-bin/` | restore-files: scripts | Your own scripts, copied to `~/.local/bin`. |
 | `claude/` | restore-files: claude; claude-skills; claude-plugins | `CLAUDE.md`, `settings.json`, `skills/<name>/`, `plugins.txt` (`plugin@marketplace` per line), `marketplaces.tsv` (`name<TAB>owner/repo`). |
+| `system/systemd-user/` | restore-files: systemd | Unit files copied to `~/.config/systemd/user`, then `systemctl --user daemon-reload`. Nothing is enabled or started. |
+| `system/dev-kb-config.env` | restore-files: kb | Copied to `~/.config/dev-kb/config.env`. |
+| `antigravity/` | restore-files: antigravity | Copied as it is into `~/.gemini/config/` (`plugins/<name>/`, `skills.json`). A plugin with no `rules/AGENTS.md` gets one linked to `~/.claude/CLAUDE.md`. |
 | `vscode/` | restore-files: vscode | `settings.json`, `snippets/`, `extensions.txt` (missing ones installed in one `code` call; if VS Code can't verify signatures on the machine, you're asked whether to install those without the check, which stays on in your own settings). |
 | `gnome/` | restore-files: gnome | `dconf dump` output for shortcuts, plus `favorite-apps.txt`. |
 | `texmf/`, `datagrip/` | restore-files: texmf, datagrip | Optional. |

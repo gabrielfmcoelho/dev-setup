@@ -815,6 +815,9 @@ if inplan restore-files; then
   [[ -e "$D/ssh/config" ]]  && parts+=(ssh "~/.ssh/config (host aliases, no keys)")
   [[ -d "$D/local-bin" ]]   && parts+=(scripts "your scripts into ~/.local/bin: $(ls "$D/local-bin" | tr '\n' ' ')")
   [[ -d "$D/claude" ]]      && parts+=(claude "~/.claude/CLAUDE.md + settings.json (skills: the claude-skills step)")
+  [[ -d "$D/system/systemd-user" ]]    && parts+=(systemd "systemd user units, not enabled: $(ls "$D/system/systemd-user" | tr '\n' ' ')")
+  [[ -e "$D/system/dev-kb-config.env" ]] && parts+=(kb "settings of the dev-kb tools into ~/.config/dev-kb/config.env")
+  [[ -d "$D/antigravity" ]] && parts+=(antigravity "Antigravity plugins and skills.json into ~/.gemini/config")
   [[ -d "$D/vscode" ]]      && parts+=(vscode "VS Code settings, snippets, extensions")
   [[ -d "$D/gnome" ]]       && parts+=(gnome "GNOME keyboard shortcuts and dock favorites")
   [[ -d "$D/texmf" ]]       && parts+=(texmf "personal LaTeX tree into ~/texmf")
@@ -826,6 +829,9 @@ if inplan restore-files; then
   preview ssh      "Copied to ~/.ssh/config (mode 600). Host aliases only; keys come from the vault."$'\n'"$(lst "$D/ssh/config")"
   preview scripts  "Copied to ~/.local/bin (executable):"$'\n'"$(lst "$D"/local-bin/*)"
   preview claude   "Copied to ~/.claude/ (skills are the claude-skills step):"$'\n'"$(lst "$D/claude/CLAUDE.md" "$D/claude/settings.json")"
+  preview systemd  "Copied to ~/.config/systemd/user, then systemctl --user daemon-reload. Nothing is enabled or started:"$'\n'"$(lst "$D"/system/systemd-user/*)"
+  preview kb       "Copied to ~/.config/dev-kb/config.env:"$'\n'"$(lst "$D/system/dev-kb-config.env")"
+  preview antigravity "Copied into ~/.gemini/config/ (same tree). A plugin with no rules/AGENTS.md gets one linked to ~/.claude/CLAUDE.md:"$'\n'"$(find "$D/antigravity" -type f 2>/dev/null | sort | sed "s#^$D/#  #")"
   preview vscode   "Settings and snippets into ~/.config/Code/User/, then each extension installed:"$'\n'"$(lst "$D/vscode/settings.json")"$'\n'"$(sed 's/^/  /' "$D/vscode/extensions.txt" 2>/dev/null | head -40)"
   preview gnome    "Loaded with dconf (needs a desktop session):"$'\n'"$(lst "$D"/gnome/*)"
   preview texmf    "Copied into ~/texmf, then mktexlsr:"$'\n'"$(find "$D/texmf" -maxdepth 3 -mindepth 3 2>/dev/null | sed "s#^$D/#  #" | head -20)"
