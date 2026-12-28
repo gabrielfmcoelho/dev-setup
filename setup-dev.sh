@@ -1691,7 +1691,7 @@ for id in "${PLAN[@]}"; do
 done
 if [[ $SHELL_DONE == 0 ]]; then CURRENT=bashrc; shell_block; CURRENT=""; fi
 
-record_versions "${PLAN[@]}" ${REMOVE[@]/#/removed:}
+record_versions "${PLAN[@]}" "${REMOVE[@]/#/removed:}"
 
 # ──────────────────────────────── Done ─────────────────────────────────
 ran() { [[ " ${PLAN[*]} " == *" $1 "* ]]; }
